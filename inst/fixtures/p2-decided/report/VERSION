@@ -1,0 +1,6 @@
+report version: 0.3 (draft, not frozen)   2026-12-02
+Fixture: fictional project for treehouse tests. No real data, papers or people.
+0.1  2026-11-29  leaf 2a (kill leaf), Figure 1
+0.2  2026-12-01  leaf 2b
+0.3  2026-12-02  leaf 2c
+R: Rscript, base R only. Run every script from report/ (figure script from the project folder).

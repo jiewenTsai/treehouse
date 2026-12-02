@@ -1,0 +1,47 @@
+# status.yaml: a summary of plan.md, log.md and tests.md for tools that
+# read the project. Rewritten whole whenever one of those files changes.
+# plan.md wins when the two disagree.
+# Fixture: fictional project for treehouse tests. No real data, papers or people.
+mentor: 8.1.0
+updated: 2026-12-03
+title: pa-ordinal
+phase: 2                 # 1 explore, 2 form, 3 refine
+phase_since: 2026-12-02
+day: 2                   # day of the current phase (phase 2 timebox 1 day, extended to 2026-12-03); phase 1 ended on day 22 of 21 (extended)
+decision: GO
+top: "With four skewed categories, polychoric parallel analysis keeps the right number of factors more often than Pearson parallel analysis at n = 100; by n = 300 the two agree."
+frozen: {tree: 2026-11-12, report: 2026-12-01, pyramid: 2026-12-01}
+gates: {"1": pass, decision: GO, "2": pass, "3": pass, "4": fail, "5": not run}
+blocking_tests: {pass: 28, fail: 1, not_run: 4}   # plus 3 not applicable (K3, M1, C5)
+leaves:
+  1a:
+    claim: "1"
+    kill: false
+    state: passed
+    object: "Table 2"
+    report: report/results/summary.csv
+  1b:
+    claim: "1"
+    kill: false
+    state: described
+    object: "Table 2"
+    report: report/results/summary.csv
+  2a:
+    claim: "2"
+    kill: true
+    state: passed
+    object: "Figure 2"
+    report: report/results/diff.csv
+  2b:
+    claim: "2"
+    kill: false
+    state: described
+    object: "Figure 2"
+    report: report/results/diff.csv
+  3a:
+    claim: "3"
+    kill: false
+    state: passed
+    object: "Table 2"
+    report: report/results/poly-problems.csv
+next: "Fix D18: delete 'As noted in the Method section' in paper/report.qmd, then rerun Gate 4."

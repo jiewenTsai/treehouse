@@ -1,0 +1,5 @@
+<!-- theory: method. Fixture: fictional project for treehouse tests. No real data, papers or people. -->
+
+# Method
+
+We simulated eight items from a two-factor model with loadings of .55 and a factor correlation of .30, the parent's levels (@fig-design, @tbl-design). Each item was cut into categories at fixed thresholds. Cell R copied one cell of the parent study: 500 cases, five symmetric categories, 50 replications. Cell A had 100 cases and four skewed categories, with cumulative proportions of .50, .80 and .95, in 200 replications. Cell B had 300 cases and the same items, in 50 replications. Both methods ran on the same data sets. Each compared the eigenvalues of the observed correlation matrix with the 95th percentile from 100 random normal data sets of the same size, and kept factors until the first observed eigenvalue fell below its reference. The outcome was whether exactly two factors were kept.

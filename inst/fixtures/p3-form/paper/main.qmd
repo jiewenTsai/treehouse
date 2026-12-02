@@ -1,0 +1,30 @@
+---
+title: "Parallel Analysis With Four-Point Items and Small Samples: Pearson or Polychoric?"
+shorttitle: "Parallel analysis for four-point items"
+author:
+  - name: Fixture Author
+    affiliations:
+      - name: Fictional University
+abstract: "Pearson-based parallel analysis is recommended for ordinal items. We tested it with four skewed categories and 100 or 300 cases. With 100 cases, Pearson parallel analysis kept the right number of factors in 69.5% of data sets and polychoric parallel analysis in 84.5%. With 300 cases both were always right. If items have four skewed categories and the sample is near 100, run parallel analysis on polychoric correlations."
+keywords: [parallel analysis, polychoric correlation, ordinal items, factor retention]
+bibliography: references.bib
+format:
+  apaquarto-docx: default
+---
+
+<!-- Fixture: fictional project for treehouse tests. No real data, papers or people. -->
+
+{{< include setup.qmd >}}
+
+{{< include theory.qmd >}}
+
+{{< include report.qmd >}}
+
+{{< include sowhat.qmd >}}
+
+# References
+
+::: {#refs}
+:::
+
+{{< include figures-tables.qmd >}}

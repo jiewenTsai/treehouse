@@ -1,0 +1,9 @@
+"prop","method","bias","lo95","hi95"
+0,"Fixed anchor set (OLD)",0.018,-0.06,0.096
+10,"Fixed anchor set (OLD)",1.283,1.191,1.375
+20,"Fixed anchor set (OLD)",2.579,2.473,2.685
+30,"Fixed anchor set (OLD)",3.908,3.786,4.03
+0,"Iterative purification (NEW)",0.026,-0.055,0.107
+10,"Iterative purification (NEW)",0.294,0.206,0.381
+20,"Iterative purification (NEW)",0.656,0.548,0.764
+30,"Iterative purification (NEW)",1.075,0.95,1.201

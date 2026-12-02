@@ -1,0 +1,9 @@
+factor,levels,source
+drift share,0/10/20/30%,ours (parent: none)
+drift size,|N(0.35; 0.2)| logits; easier in year 2,state technical manual (fictional)
+anchors,20; 10,parent (20); ours (10)
+n per year,2000 (item SE 0.07); 1000 (item SE 0.10),parent (2000); ours (1000)
+methods,fixed anchor set (OLD); one-pass screening; iterative purification (NEW),parent; state practice; ours
+linking,mean-mean Rasch; flag |displacement| > 0.3 logits,state technical manual (convention)
+true shift,c = 0.15 logits; cut 0.6 logits,ours
+replications,400 per cell,precision target (MCSE <= 0.11 pp)

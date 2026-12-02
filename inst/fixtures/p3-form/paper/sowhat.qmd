@@ -1,0 +1,5 @@
+<!-- so-what: discussion. Fixture: fictional project for treehouse tests. No real data, papers or people. -->
+
+# Discussion
+
+We found that the Pearson rule loses accuracy with four skewed categories and 100 cases, and that it loses it in one direction: too few factors. Polychoric parallel analysis kept the right number more often and rarely failed to estimate. With 300 cases the two methods agreed, so the parent's rule still holds there. The rule we offer is narrow: if items have four skewed categories and the sample is near 100, run parallel analysis on polychoric correlations. The study used one loading level, one factor structure and normal reference data; other settings may move the sample size at which the two methods agree.

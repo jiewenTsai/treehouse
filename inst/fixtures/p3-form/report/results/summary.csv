@@ -1,0 +1,7 @@
+"cell","n","cats","thr","method","reps","accuracy","mc_se","under","over","mean_k"
+"R",500,5,"symmetric","pearson",50,1,0,0,0,2
+"R",500,5,"symmetric","polychoric",50,1,0,0,0,2
+"A",100,4,"skewed","pearson",200,0.695,0.0325557214633619,0.305,0,1.695
+"A",100,4,"skewed","polychoric",200,0.845,0.0255905255905384,0.145,0.01,1.865
+"B",300,4,"skewed","pearson",50,1,0,0,0,2
+"B",300,4,"skewed","polychoric",50,1,0,0,0,2

@@ -1,0 +1,26 @@
+<!-- figures and tables. Numbers from report v1.0 (report/results/summary.csv, diff.csv, poly-problems.csv). -->
+
+```{mermaid}
+%%| label: fig-design
+%%| fig-cap: "Simulation design."
+%%| file: ../figures/fig1-design.mmd
+```
+
+![Correct retention by sample size and method. Bars are 95% Monte Carlo intervals.](../figures/fig2-accuracy.png){#fig-accuracy width=3.5in}
+
+| Cell | n | Categories | Replications | Parent: Pearson | Parent: polychoric | Ours: Pearson | Ours: polychoric |
+|------|---|------------|--------------|-----------------|--------------------|---------------|------------------|
+| R | 500 | 5, symmetric | 50 | .97 | .98 | 1.00 | 1.00 |
+| A | 100 | 4, skewed | 200 | - | - | - | - |
+| B | 300 | 4, skewed | 50 | - | - | - | - |
+
+: Design and replication of the parent {#tbl-design}
+
+| Cell | Method | Correct | Too few | Too many | Polychoric warnings |
+|------|--------|---------|---------|----------|---------------------|
+| A (n = 100) | Pearson | .695 | .305 | .000 | - |
+| A (n = 100) | Polychoric | .845 | .145 | .010 | .015 |
+| B (n = 300) | Pearson | 1.000 | .000 | .000 | - |
+| B (n = 300) | Polychoric | 1.000 | .000 | .000 | .000 |
+
+: Factors kept by method and cell {#tbl-outcomes}

@@ -1,0 +1,4 @@
+"quantity","estimate","ci_low","ci_high","n","boot_reps"
+"alpha",0.818,0.789,0.843,412,2000
+"omega_ordinal",0.869,0.847,0.89,412,2000
+"omega_minus_alpha",0.052,0.046,0.061,412,2000

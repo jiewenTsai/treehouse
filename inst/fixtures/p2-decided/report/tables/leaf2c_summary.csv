@@ -1,0 +1,3 @@
+"cell","K","prop","se","reps","failed_runs","bias_fixed","mcse_fixed","bias_purif","mcse_purif","lo95_purif","hi95_purif","false_flag_rate"
+"K10_p00",10,0,0.1,400,0,-0.011,0.078,-0.014,0.085,-0.182,0.153,0.0255
+"K10_p20",10,0.2,0.1,400,0,2.626,0.091,1.132,0.109,0.918,1.347,0.0425

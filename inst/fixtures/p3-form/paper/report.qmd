@@ -1,0 +1,5 @@
+<!-- report: results. Fixture: fictional project for treehouse tests. No real data, papers or people. -->
+
+# Results
+
+With 100 cases, Pearson parallel analysis kept too few factors in 30.5% of data sets, and polychoric parallel analysis did better; with 300 cases both were always right. As noted in the Method section, cell R served as the replication: both methods kept two factors in all 50 replications, close to the parent's .97 and .98 (@tbl-design). With 100 cases, Pearson parallel analysis kept two factors in 69.5% of data sets, and every error kept too few (@tbl-outcomes). Polychoric parallel analysis kept two factors in 84.5%, a gain of 15.0 points (95% CI 9.7 to 20.3; @fig-accuracy). With 300 cases, both methods kept two factors in every data set. Polychoric estimation warned in 1.5% of data sets with 100 cases.
