@@ -15,5 +15,6 @@ run_app(poll_ms = 2000, launch.browser = interactive(), port = NULL)
 }
 \description{
 Opens the local dashboard. It reads the registered project folders and
-refreshes when their files change. It never writes into a project.
+refreshes when their files change. It never writes into a project
+itself; in the chat tab, Claude Code does.
 }

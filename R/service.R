@@ -11,7 +11,8 @@ service_os <- function() {
   "linux"
 }
 
-th_home <- function() file.path(path.expand("~"), ".treehouse")
+# treehouse's own folder; the option is for tests
+th_home <- function() getOption("treehouse.home", file.path(path.expand("~"), ".treehouse"))
 
 service_files <- function(os = service_os()) {
   home <- path.expand("~")

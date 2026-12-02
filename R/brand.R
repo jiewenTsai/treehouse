@@ -198,6 +198,40 @@ details > summary { color: #f8f8f2; }
 .th-cd-msg { color: #f1fa8c; }
 .th-warn { color: #f1fa8c; }
 .th-legend i { border-width: 2px; }
+
+/* chat */
+.th-chat-head { font-size: .88rem; color: var(--th-muted); margin-bottom: 12px; }
+.th-chat-head b { color: #f8f8f2; }
+.th-turn { border-top: 1.5px solid var(--th-edge); padding: 14px 0; }
+.th-chat-user { background: var(--th-raise); border-radius: 8px; padding: 10px 14px; }
+.th-chat-user > div { white-space: pre-wrap; }
+.th-chat-when { display: block; font-size: .75rem; color: var(--th-muted); margin-bottom: 2px; }
+.th-chat-claude { padding: 8px 2px 0 2px; line-height: 1.7; }
+.th-chat-claude pre { background: #21222c; color: #f8f8f2; padding: 10px; border-radius: 6px; white-space: pre-wrap; }
+.th-chat-claude code { color: #f1fa8c; background: transparent; }
+.th-chat-claude table { border-collapse: collapse; margin: 6px 0; }
+.th-chat-claude th, .th-chat-claude td { border: 1px solid var(--th-edge); padding: 3px 8px; }
+.th-chat-claude a { color: #8be9fd; }
+.th-chat-tools { font-family: FONT_MONO; font-size: .78rem; color: var(--th-muted); margin: 6px 0 0 2px;
+  border-left: 2px solid var(--th-edge); padding-left: 10px; }
+.th-chat-wait { color: #8be9fd; font-size: .9rem; margin-top: 8px; }
+.th-chat-foot { margin-top: 10px; font-size: .85rem; }
+.th-chat-status { color: var(--th-muted); }
+.th-st-error, .th-st-interrupted { color: #ff5555; }
+.th-st-cancelled { color: #f1fa8c; }
+.th-chat-denied { border-left: 4px solid #f1fa8c; background: #21222c; padding: 8px 12px; border-radius: 6px; margin-top: 8px; }
+.th-chat-denied > div { margin-top: 6px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.th-chat-denied code { color: #f1fa8c; word-break: break-all; }
+.th-allow { font-size: .8rem; padding: 1px 10px; }
+.th-chat-progress, .th-chat-files { margin-top: 8px; }
+.th-chat-progress ul { margin: 2px 0 0 0; }
+.th-diff summary { font-size: .85rem; }
+.th-diff-body { max-height: 420px; overflow: auto; }
+.th-add { color: #50fa7b; } .th-del { color: #ff5555; } .th-gap { color: var(--th-muted); } .th-ctx { color: #c5c8d6; }
+.th-chat-input { position: sticky; bottom: 0; background: #282a36; padding: 10px 0; border-top: 1.5px solid var(--th-edge); }
+.th-chat-input textarea { background: #21222c !important; color: #f8f8f2 !important; border: 1.5px solid var(--th-edge) !important; }
+.th-chat-buttons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.th-chat-buttons .kit-hint { margin: 0 0 0 auto; }
 "
 
 theme_css <- function() {

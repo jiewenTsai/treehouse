@@ -1,0 +1,158 @@
+fake_setup <- function(env = parent.frame()) {
+  home <- tempfile("th-home-")
+  dir.create(home)
+  proj <- file.path(tempfile("th-proj-"), "p2")
+  dir.create(dirname(proj))
+  file.copy(system.file("fixtures", "p2-decided", package = "treehouse"), dirname(proj), recursive = TRUE)
+  file.rename(file.path(dirname(proj), "p2-decided"), proj)
+  old <- options(treehouse.home = home, treehouse.registry = file.path(home, "projects.yaml"))
+  withr::defer({ options(old); th_state$runs <- list() }, envir = env)
+  set_chat_config(claude = test_path("fake", "claude"), skills_dir = "", budget_usd = 2)
+  list(home = home, proj = norm_path(proj))
+}
+
+wait_turn <- function(path, secs = 30) {
+  t0 <- Sys.time()
+  while (chat_check(path)) {
+    if (difftime(Sys.time(), t0, units = "secs") > secs) stop("turn did not finish")
+    Sys.sleep(0.2)
+  }
+}
+
+test_that("the command line keeps Claude inside the folder", {
+  cfg <- utils::modifyList(chat_defaults, list(budget_usd = 2))
+  a <- chat_args(cfg, session_id = "abc", extra = "Bash(Rscript run.R)")
+  expect_true(all(c("--restricted", "--strict-mcp-config") %in% a))
+  expect_equal(a[which(a == "--permission-mode") + 1], "dontAsk")
+  expect_equal(a[which(a == "--resume") + 1], "abc")
+  allowed <- a[(which(a == "--allowedTools") + 1):(which(a == "--append-system-prompt") - 1)]
+  expect_true("Bash(Rscript run.R)" %in% allowed)
+  expect_false("Bash" %in% allowed)
+  expect_false("WebSearch" %in% allowed)
+  expect_true("WebSearch" %in% chat_allowed(utils::modifyList(cfg, list(web = TRUE))))
+  expect_false("--model" %in% a)
+  expect_equal(denial_rule("Bash", list(command = "ls -la")), "Bash(ls -la)")
+  expect_equal(denial_rule("WebFetch", list(url = "https://a.org/x")), "WebFetch(domain:a.org)")
+})
+
+test_that("only connections from this computer may chat", {
+  expect_true(local_request(list(HTTP_HOST = "127.0.0.1:8790", HTTP_ORIGIN = "http://127.0.0.1:8790")))
+  expect_true(local_request(list(HTTP_HOST = "localhost:8790")))
+  expect_false(local_request(list(HTTP_HOST = "127.0.0.1:8790", HTTP_ORIGIN = "https://evil.example")))
+  expect_false(local_request(list(HTTP_HOST = "evil.example:8790", HTTP_ORIGIN = "http://evil.example:8790")))
+  expect_false(local_request(list()))
+})
+
+test_that("markdown from Claude cannot carry script", {
+  h <- as.character(safe_markdown("hi <img src=x onerror=alert(1)> `a<b` [x](javascript:alert(1)) [y](https://a.org)\n\n```\n<b>\n```"))
+  expect_false(grepl("<img", h, fixed = TRUE))
+  expect_false(grepl("javascript:", h, fixed = TRUE))
+  expect_true(grepl("<code>a&lt;b</code>", h, fixed = TRUE))
+  expect_true(grepl('href="https://a.org"', h, fixed = TRUE))
+})
+
+test_that("line_diff shows what changed", {
+  d <- line_diff(c("a", "b", "c", "d", "e", "f", "g"), c("a", "b", "c", "X", "e", "f", "g", "h"))
+  expect_true("-d" %in% d && "+X" %in% d && "+h" %in% d)
+  expect_false(" a" %in% d)          # outside the context
+  expect_equal(line_diff(letters, letters), character())
+  # a changed line shows the old line first, then the new one
+  d2 <- line_diff(c("x", "old", "y"), c("x", "new", "y"))
+  expect_lt(which(d2 == "-old"), which(d2 == "+new"))
+  h <- as.character(file_diff_ui(list(file = "a.md", kind = "modified", add = 1, del = 1, diff = d2)))
+  expect_true(grepl("&lt;|-old</span>\n<span", h) || grepl("-old</span>\n", h))
+})
+
+skip_on_os("windows")
+skip_if_not(nzchar(Sys.which("Rscript")))
+
+test_that("a turn runs, is recorded, and reports what changed", {
+  s <- fake_setup()
+  t1 <- chat_send(s$proj, "please read the plan")
+  expect_equal(t1, "0001")
+  expect_error(chat_send(s$proj, "again"), "still working")
+  wait_turn(s$proj)
+  dir <- chat_dir(s$proj)
+  m <- read_json_file(turn_files(dir, t1)$meta)
+  expect_equal(m$status, "done")
+  expect_equal(m$cost, 0.5)
+  expect_equal(m$session_out, "sess-1")
+  expect_true(any(vapply(m$files, function(f) f$file == "log.md" && f$add == 1, TRUE)))
+  expect_equal(m$progress$new_log, 1)
+  expect_false(file.exists(turn_files(dir, t1)$before))
+  st <- chat_state(dir)
+  expect_equal(st$session_id, "sess-1")
+  expect_equal(st$context, 1015)
+  # Claude's events, and the claude command it got
+  ev <- parse_stream(turn_files(dir, t1)$out)
+  expect_equal(ev$events[[1]]$kind, "tool")
+  expect_equal(tool_summary("Read", ev$events[[1]]$input, s$proj), "讀 plan.md")
+  args <- readLines(file.path(s$proj, "fake-args.txt"))
+  expect_true("--restricted" %in% args)
+  expect_false("--resume" %in% args)
+
+  # the second turn resumes the session; its cost is the difference
+  t2 <- chat_send(s$proj, "now run it with bash")
+  wait_turn(s$proj)
+  m2 <- read_json_file(turn_files(dir, t2)$meta)
+  expect_equal(m2$cost, 0.3, tolerance = 1e-9)
+  expect_true("--resume" %in% readLines(file.path(s$proj, "fake-args.txt")))
+  expect_equal(m2$denials[[1]]$rule, "Bash(Rscript run.R)")
+
+  # allowed once: the rule goes on the command line for that turn only
+  t3 <- chat_send(s$proj, "go on with bash", extra = m2$denials[[1]]$rule)
+  wait_turn(s$proj)
+  expect_true("Bash(Rscript run.R)" %in% readLines(file.path(s$proj, "fake-args.txt")))
+  expect_length(read_json_file(turn_files(dir, t3)$meta)$denials, 0)
+
+  # a new conversation drops the session
+  chat_new_session(s$proj)
+  expect_null(chat_state(dir)$session_id)
+  ui <- as.character(turn_ui(s$proj, dir, t1))
+  expect_false(grepl("<img", ui, fixed = TRUE))
+})
+
+test_that("a turn can be stopped, and a turn cut off by a restart is closed", {
+  s <- fake_setup()
+  t1 <- chat_send(s$proj, "sleep please")
+  Sys.sleep(1)
+  expect_true(chat_cancel(s$proj))
+  dir <- chat_dir(s$proj)
+  expect_equal(read_json_file(turn_files(dir, t1)$meta)$status, "cancelled")
+  # a stopped turn has no cost of its own; cost_before must not show as one
+  expect_null(read_json_file(turn_files(dir, t1)$meta)[["cost"]])
+  expect_false(grepl("US$", as.character(turn_footer(read_json_file(turn_files(dir, t1)$meta), t1)), fixed = TRUE))
+  expect_false(chat_check(s$proj))
+
+  # pretend the app restarted while a turn ran: no process, meta says running
+  t2 <- chat_send(s$proj, "sleep again")
+  r <- th_state$runs[[dir]]
+  r$px$kill_tree()
+  th_state$runs[[dir]] <- NULL
+  chat_send(s$proj, "hello")          # closes t2 first
+  expect_equal(read_json_file(turn_files(dir, t2)$meta)$status, "interrupted")
+  wait_turn(s$proj)
+})
+
+test_that("settings are kept and checked", {
+  s <- fake_setup()
+  expect_error(set_chat_config(colour = "red"), "Unknown setting")
+  set_chat_config(web = TRUE, model = "sonnet")
+  cfg <- chat_config()
+  expect_true(cfg$web)
+  expect_equal(cfg$model, "sonnet")
+  expect_equal(cfg$budget_usd, 2)
+  # personal skills are copied into a plugin, minus those mentor already has
+  sk <- file.path(s$home, "skills")
+  for (n in c("mentor", "mentor-private")) {
+    dir.create(file.path(sk, n), recursive = TRUE)
+    writeLines("x", file.path(sk, n, "SKILL.md"))
+  }
+  mp <- file.path(s$home, "mentor-plugin")
+  dir.create(file.path(mp, ".claude-plugin"), recursive = TRUE)
+  dir.create(file.path(mp, "skills", "mentor"), recursive = TRUE)
+  set_chat_config(skills_dir = sk, mentor_plugin = mp)
+  dirs <- chat_plugin_dirs(chat_config())
+  expect_length(dirs, 2)
+  expect_equal(list.files(file.path(dirs[2], "skills")), "mentor-private")
+})

@@ -1,7 +1,7 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.1.1, for the
+mentor skills in Claude Code. Version 0.2.0, for the
 file format of mentor 8.1 (WITHDRAW lines from 8.1.2).
 
 treehouse shows every project on one page: its phase, the 21-day countdown
@@ -20,7 +20,8 @@ remotes::install_github("<account>/treehouse")
 ```
 
 **It only reads.** The mentor skills, run in Claude Code, are the only
-writers of a project's files. treehouse refreshes when those files change.
+writers of a project's files, whether Claude runs in a terminal or in
+treehouse's chat tab. treehouse refreshes when those files change.
 
 ## One project, one folder
 
@@ -73,6 +74,41 @@ treehouse::uninstall_service()
 Fonts (DM Sans, Noto Sans TC, JetBrains Mono; SIL OFL) are bundled, so the
 page loads nothing from the internet.
 
+## Talking to Claude from treehouse
+
+The tab **和 Claude 對話** sends a message to Claude Code (`claude -p`) in the
+project folder, on your own Claude subscription. The answer streams in, and
+each turn ends with what it changed: the files (with a diff), new log lines,
+leaf states that moved, and what it cost.
+
+What Claude may do is set by command-line flags, not by asking it:
+
+| | |
+|---|---|
+| Always | read and edit files in the project folder; use skills; read-only commands such as `ls` or `find` inside the folder |
+| Only when you allow it | other commands (`Rscript`, `git`), and the web unless you turn it on in the settings |
+| Never | files outside the folder; connectors (mail, calendar, Notion) |
+
+A refused command is listed under the turn with a button, **允許一次再試**,
+that allows exactly that command for one turn and asks Claude to go on.
+
+- The `claude` process belongs to the treehouse server, not to the page.
+  Reloading the page, or opening a second tab, shows the same turn. Each
+  turn is kept in `~/.treehouse/projects/<project>/runs/`. If the app
+  restarts in the middle of a turn, that turn is marked as interrupted.
+- One turn at a time per project. If the folder changed in the last 15
+  seconds and not through this chat (Claude may be writing from a
+  terminal), treehouse asks before sending.
+- The chat only works when the page is opened from this computer
+  (`127.0.0.1` or `localhost`); a connection from another website is
+  refused, so a web page cannot drive Claude through treehouse.
+- `--restricted` ignores your `~/.claude` settings, so treehouse passes
+  the skills along itself: the mentor plugin folder you name in the chat
+  settings, and copies of the skills in `~/.claude/skills`.
+- Settings live in `~/.treehouse/config.yaml` (`chat_config()`,
+  `set_chat_config()`): the mentor plugin folder, the model, a spending
+  cap per turn (default US$3), and whether the web is allowed.
+
 ## Try it
 
 ```r
@@ -85,6 +121,7 @@ people.
 
 ## Not yet
 
-- 0.2.0: buttons that run `claude -p` in the project folder (status, gates,
-  cold read), on the user's own Claude subscription.
+- One-click buttons for common requests (status, gates, cold read).
+- A real test on Windows and Ubuntu (the chat uses `claude.cmd` through
+  `cmd.exe` on Windows; not yet run there).
 - 0.3.0: rendering the draft to Word from the app.

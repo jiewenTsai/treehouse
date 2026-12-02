@@ -1,0 +1,237 @@
+# The chat tab's page and server part. The work is in chat.R.
+
+chat_ui <- function() {
+  htmltools::tagList(
+    htmltools::tags$script(htmltools::HTML(chat_js)),
+    shiny::uiOutput("chat_head"),
+    shiny::uiOutput("chat_history"),
+    shiny::uiOutput("chat_live"),
+    htmltools::div(class = "th-chat-input",
+      htmltools::tags$textarea(id = "chat_text", rows = "4", class = "form-control",
+        placeholder = "\u8ddf Claude \u8aaa\u2026\uff08Ctrl \u6216 \u2318 + Enter \u9001\u51fa\uff09"),
+      htmltools::div(class = "th-chat-buttons mt-2",
+        htmltools::tags$button(type = "button", id = "chat_send_btn",
+                               class = "btn btn-sm btn-primary", "\u9001\u51fa"),
+        kitDesign::kit_button("chat_stop", "\u505c\u6b62"),
+        kitDesign::kit_button("chat_new", "\u958b\u65b0\u5c0d\u8a71"),
+        shiny::uiOutput("chat_cost", inline = TRUE))),
+    kitDesign::kit_details_row(
+      kitDesign::kit_detail("\u5c0d\u8a71\u8a2d\u5b9a", shiny::uiOutput("chat_settings"))))
+}
+
+# The message goes to the server with the click, so a value still being typed
+# is never lost.
+chat_js <- "
+(function(){
+  function send(){
+    var t = document.getElementById('chat_text');
+    if (!t || !t.value.trim()) return;
+    Shiny.setInputValue('chat_submit', {text: t.value, n: Math.random()}, {priority: 'event'});
+  }
+  $(document).on('click', '#chat_send_btn', send);
+  $(document).on('keydown', '#chat_text', function(e){
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); send(); }
+  });
+  Shiny.addCustomMessageHandler('chat_clear', function(x){
+    var t = document.getElementById('chat_text'); if (t) t.value = '';
+  });
+  // keep the newest part in view while Claude writes, unless the user scrolled up
+  $(document).on('shiny:value', function(e){
+    if (e.name !== 'chat_live' && e.name !== 'chat_history') return;
+    var nearEnd = window.innerHeight + window.scrollY > document.body.scrollHeight - 300;
+    if (nearEnd) setTimeout(function(){ window.scrollTo(0, document.body.scrollHeight); }, 50);
+  });
+})();
+"
+
+chat_server <- function(input, output, session, cur) {
+  chat_ok <- local_request(session$request)
+  cfg_version <- shiny::reactiveVal(0)
+  hist_key <- shiny::reactiveVal("")
+  live_key <- shiny::reactiveVal("")
+  pending <- shiny::reactiveVal(NULL)   # a message waiting for "send anyway"
+  bump <- shiny::reactiveVal(0)         # look again now
+
+  cfg <- shiny::reactive({ cfg_version(); chat_config() })
+
+  # what is going on: checked every second while Claude works, and every
+  # five seconds otherwise (a turn may start in another browser tab)
+  state <- shiny::reactive({
+    shiny::req(input$tabs == "chat")
+    bump()
+    p <- cur()
+    dir <- chat_dir(p$path)
+    running <- chat_check(p$path)
+    shiny::invalidateLater(if (running) 1000 else 5000)
+    turns <- chat_turns(dir)
+    list(path = p$path, dir = dir, running = running, turns = turns,
+         chat = chat_state(dir))
+  })
+  shiny::observe({
+    s <- state()
+    done <- if (s$running) utils::head(s$turns, -1) else s$turns
+    last_meta <- if (length(done)) turn_files(s$dir, done[length(done)])$meta else ""
+    hist_key(paste(s$dir, length(done), if (nzchar(last_meta)) file.mtime(last_meta)))
+    live_key(if (s$running) {
+      out <- turn_files(s$dir, s$turns[length(s$turns)])$out
+      paste(s$dir, s$turns[length(s$turns)], if (file.exists(out)) file.size(out) else 0)
+    } else "")
+  })
+
+  output$chat_head <- shiny::renderUI({
+    if (!chat_ok) return(kitDesign::kit_callout(warn = TRUE,
+      "\u9019\u500b\u9023\u7dda\u4e0d\u662f\u5f9e\u9019\u53f0\u96fb\u8166\u672c\u6a5f\u958b\u7684\uff08\u7db2\u5740\u8981\u662f 127.0.0.1 \u6216 localhost\uff09\uff0c\u6240\u4ee5\u5c0d\u8a71\u95dc\u9589\u3002"))
+    p <- cur()
+    if (identical(p$state, "missing")) return(kitDesign::kit_callout(warn = TRUE, project_state_text(p)))
+    c <- cfg()
+    claude <- find_claude(c)
+    htmltools::div(class = "th-chat-head",
+      if (!nzchar(claude)) kitDesign::kit_callout(warn = TRUE,
+        "\u627e\u4e0d\u5230 claude \u7a0b\u5f0f\u3002\u5728\u4e0b\u9762\u300c\u5c0d\u8a71\u8a2d\u5b9a\u300d\u586b\u5b83\u7684\u8def\u5f91\u3002"),
+      htmltools::div(htmltools::tags$b("Claude \u53ef\u4ee5\uff1a"),
+        "\u8b80\u548c\u6539\u9019\u500b\u8cc7\u6599\u593e\u88e1\u7684\u6a94\u3001\u7528 skill\u3001\u5728\u8cc7\u6599\u593e\u88e1\u8dd1\u53ea\u8b80\u7684\u6307\u4ee4\uff08ls\u3001find\u3001cat\uff09",
+        if (c$web) "\u3001\u4e0a\u7db2\u641c\u5c0b", "\u3002"),
+      htmltools::div(htmltools::tags$b("\u8981\u4f60\u5141\u8a31\uff1a"),
+        "\u57f7\u884c\u6307\u4ee4", if (!c$web) "\u3001\u4e0a\u7db2",
+        "\u3002\u88ab\u64cb\u4e0b\u6642\u6703\u5217\u51fa\u4f86\uff0c\u53ef\u4ee5\u300c\u5141\u8a31\u4e00\u6b21\u518d\u8a66\u300d\u3002"),
+      htmltools::div(htmltools::tags$b("\u4e0d\u80fd\uff1a"),
+        "\u78b0\u9019\u500b\u8cc7\u6599\u593e\u4ee5\u5916\u7684\u6a94\u3001\u7528\u9023\u63a5\u5668\uff08Gmail\u3001\u884c\u4e8b\u66c6\u3001Notion \u90fd\u95dc\u6389\uff09\u3002"),
+      if (!nzchar(c$mentor_plugin)) htmltools::div(class = "th-firstprob",
+        "\u9084\u6c92\u6307\u5b9a mentor \u5916\u639b\u7684\u8cc7\u6599\u593e\uff1a\u6703\u7528 ", htmltools::code(c$skills_dir),
+        " \u88e1\u7684 skill\u3002"))
+  })
+
+  output$chat_cost <- shiny::renderUI({
+    s <- state(); st <- s$chat
+    long <- isTRUE((st$context %||% 0) > 120000)
+    htmltools::span(class = "kit-hint",
+      if (!is.null(st$session_id)) paste0(
+        "\u9019\u6bb5\u5c0d\u8a71 ", st$turns %||% 0, " \u8f2a \u00b7 \u7d2f\u8a08 ", fmt_usd(st$cost_total %||% 0),
+        if (isTRUE((st$context %||% 0) > 0)) sprintf(" \u00b7 \u5167\u5bb9 %dk", round(st$context / 1000)))
+      else "\u65b0\u5c0d\u8a71",
+      if (long) htmltools::span(class = "th-firstprob",
+        " \u00b7 \u5c0d\u8a71\u5f88\u9577\u4e86\uff0c\u5efa\u8b70\u958b\u65b0\u5c0d\u8a71"))
+  })
+
+  output$chat_history <- shiny::renderUI({
+    hist_key()
+    s <- shiny::isolate(state())
+    done <- if (s$running) utils::head(s$turns, -1) else s$turns
+    if (!length(done)) return(htmltools::p(class = "kit-hint",
+      "\u9084\u6c92\u6709\u5c0d\u8a71\u3002Claude \u5728\u9019\u500b\u5c08\u6848\u7684\u8cc7\u6599\u593e\u88e1\u5de5\u4f5c\uff0c\u7528\u7684\u662f mentor\u3002"))
+    shown <- utils::tail(done, 30)
+    htmltools::tagList(
+      if (length(done) > length(shown)) htmltools::p(class = "kit-hint",
+        sprintf("\u53ea\u986f\u793a\u6700\u8fd1 %d \u8f2a\u3002", length(shown))),
+      lapply(shown, function(t) turn_ui(s$path, s$dir, t)))
+  })
+
+  output$chat_live <- shiny::renderUI({
+    k <- live_key()
+    if (!nzchar(k)) return(NULL)
+    s <- shiny::isolate(state())
+    turn_ui(s$path, s$dir, s$turns[length(s$turns)])
+  })
+
+  send <- function(text, extra = character()) {
+    if (!chat_ok) return(notify("\u5c0d\u8a71\u53ea\u80fd\u5f9e\u672c\u6a5f\u958b\u3002", "error"))
+    p <- cur()
+    res <- tryCatch(chat_send(p$path, text, extra = extra, cfg = cfg()),
+                    error = function(e) structure(conditionMessage(e), class = "th_err"))
+    if (inherits(res, "th_err")) return(notify(unclass(res), "error"))
+    session$sendCustomMessage("chat_clear", TRUE)
+    bump(bump() + 1)
+  }
+
+  shiny::observeEvent(input$chat_submit, {
+    text <- input$chat_submit$text %||% ""
+    if (!nzchar(trimws(text))) return()
+    p <- cur()
+    # the folder changed a moment ago and not by this chat: Claude in a
+    # terminal may be writing to it
+    if (isTRUE(project_busy(p$path)) && !recent_turn(chat_dir(p$path))) {
+      pending(text)
+      return(shiny::showModal(shiny::modalDialog(
+        title = "\u8cc7\u6599\u593e\u525b\u525b\u6709\u6539\u52d5",
+        "\u9019\u500b\u8cc7\u6599\u593e 15 \u79d2\u5167\u6709\u6a94\u6848\u6539\u904e\uff0c\u53ef\u80fd\u7d42\u7aef\u6a5f\u88e1\u7684 Claude \u6b63\u5728\u5beb\u3002\u5169\u908a\u540c\u6642\u6539\uff0c\u53ef\u80fd\u4e92\u76f8\u84cb\u6389\u3002",
+        footer = htmltools::tagList(shiny::modalButton("\u7b49\u4e00\u4e0b"),
+          kitDesign::kit_button("chat_send_anyway", "\u9084\u662f\u9001\u51fa")))))
+    }
+    send(text)
+  })
+  shiny::observeEvent(input$chat_send_anyway, {
+    shiny::removeModal()
+    if (!is.null(pending())) send(pending())
+    pending(NULL)
+  })
+
+  shiny::observeEvent(input$chat_allow, {
+    if (!chat_ok) return(notify("\u5c0d\u8a71\u53ea\u80fd\u5f9e\u672c\u6a5f\u958b\u3002", "error"))
+    a <- input$chat_allow
+    s <- state()
+    meta <- read_json_file(turn_files(s$dir, a$turn)$meta)
+    d <- meta$denials[[as.integer(a$i)]]
+    if (is.null(d)) return()
+    send(paste0("\u525b\u624d\u88ab\u64cb\u4e0b\u7684\u300c", d$what,
+                "\u300d\u9019\u4e00\u6b21\u5141\u8a31\u4e86\u3002\u8acb\u63a5\u8457\u505a\u525b\u624d\u7684\u4e8b\u3002"),
+         extra = d$rule)
+  })
+
+  shiny::observeEvent(input$chat_stop, {
+    if (!chat_ok) return(notify("\u5c0d\u8a71\u53ea\u80fd\u5f9e\u672c\u6a5f\u958b\u3002", "error"))
+    if (chat_cancel(cur()$path)) notify("\u5df2\u505c\u6b62\u3002")
+    bump(bump() + 1)
+  })
+
+  shiny::observeEvent(input$chat_new, {
+    if (!chat_ok) return(notify("\u5c0d\u8a71\u53ea\u80fd\u5f9e\u672c\u6a5f\u958b\u3002", "error"))
+    p <- cur()
+    if (chat_running(chat_dir(p$path))) return(notify("Claude \u9084\u5728\u505a\uff0c\u5148\u505c\u6b62\u6216\u7b49\u5b83\u505a\u5b8c\u3002", "warning"))
+    chat_new_session(p$path)
+    bump(bump() + 1)
+    notify("\u4e0b\u4e00\u53e5\u6703\u958b\u59cb\u65b0\u7684\u5c0d\u8a71\u3002\u4e4b\u524d\u7684\u5167\u5bb9\u9084\u7559\u5728\u9801\u9762\u4e0a\u3002")
+  })
+
+  output$chat_settings <- shiny::renderUI({
+    c <- cfg()
+    htmltools::tagList(
+      htmltools::p(class = "kit-hint", "\u5b58\u5728 ", htmltools::code(norm_path(chat_config_path())),
+                   "\u3002\u6bcf\u500b\u5c08\u6848\u5171\u7528\u3002"),
+      shiny::textInput("cfg_mentor", "mentor \u5916\u639b\u7684\u8cc7\u6599\u593e\uff08\u6709 .claude-plugin/ \u7684\u90a3\u500b\uff09",
+                       c$mentor_plugin, width = "100%"),
+      shiny::textInput("cfg_skills", "\u500b\u4eba skill \u7684\u8cc7\u6599\u593e", c$skills_dir, width = "100%"),
+      shiny::textInput("cfg_model", "\u6a21\u578b\uff08\u7a7a\u767d\uff1d\u9810\u8a2d\uff1b\u53ef\u586b opus\u3001sonnet\u3001haiku\uff09", c$model, width = "320px"),
+      shiny::numericInput("cfg_budget", "\u6bcf\u4e00\u8f2a\u6700\u591a\u82b1\u591a\u5c11\u7f8e\u5143", c$budget_usd, min = 0, step = 0.5, width = "320px"),
+      shiny::checkboxInput("cfg_web", "\u5141\u8a31\u4e0a\u7db2\u641c\u5c0b\u548c\u8b80\u7db2\u9801\uff0c\u4e0d\u7528\u6bcf\u6b21\u554f", c$web),
+      shiny::textInput("cfg_claude", "claude \u7a0b\u5f0f\u7684\u8def\u5f91\uff08\u7a7a\u767d\uff1d\u81ea\u5df1\u627e\uff09", c$claude, width = "100%"),
+      kitDesign::kit_button("cfg_save", "\u5132\u5b58\u8a2d\u5b9a"))
+  })
+
+  shiny::observeEvent(input$cfg_save, {
+    if (!chat_ok) return(notify("\u5c0d\u8a71\u53ea\u80fd\u5f9e\u672c\u6a5f\u958b\u3002", "error"))
+    mp <- trimws(input$cfg_mentor %||% "")
+    if (nzchar(mp) && !dir.exists(file.path(path.expand(mp), ".claude-plugin")))
+      return(notify("\u9019\u500b\u8cc7\u6599\u593e\u88e1\u6c92\u6709 .claude-plugin/\uff0c\u4e0d\u662f\u5916\u639b\u3002", "error"))
+    res <- tryCatch({
+      set_chat_config(mentor_plugin = mp, skills_dir = trimws(input$cfg_skills %||% ""),
+                      model = trimws(input$cfg_model %||% ""),
+                      budget_usd = as.numeric(input$cfg_budget %||% 3),
+                      web = isTRUE(input$cfg_web), claude = trimws(input$cfg_claude %||% ""))
+      "ok"
+    }, error = function(e) conditionMessage(e))
+    if (!identical(res, "ok")) return(notify(res, "error"))
+    cfg_version(cfg_version() + 1)
+    notify("\u5df2\u5132\u5b58\u3002\u4e0b\u4e00\u53e5\u958b\u59cb\u7528\u65b0\u7684\u8a2d\u5b9a\u3002")
+  })
+}
+
+# Did a turn of this chat end in the last quiet_secs seconds? Then the
+# folder's recent changes are Claude's from here.
+recent_turn <- function(dir) {
+  t <- chat_turns(dir)
+  if (!length(t)) return(FALSE)
+  m <- read_json_file(turn_files(dir, t[length(t)])$meta)
+  if (identical(m$status, "running")) return(TRUE)
+  end <- suppressWarnings(as.POSIXct(m$ended %||% "", format = "%Y-%m-%d %H:%M:%S"))
+  !is.na(end) && difftime(Sys.time(), end, units = "secs") < quiet_secs + 5
+}

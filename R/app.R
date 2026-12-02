@@ -1,7 +1,8 @@
 #' Run treehouse
 #'
 #' Opens the local dashboard. It reads the registered project folders and
-#' refreshes when their files change. It never writes into a project.
+#' refreshes when their files change. It never writes into a project
+#' itself; in the chat tab, Claude Code does.
 #' @param poll_ms How often to check the files, in milliseconds.
 #' @param launch.browser Passed to [shiny::runApp()].
 #' @param port Port, or NULL for a random one.
@@ -11,8 +12,9 @@ run_app <- function(poll_ms = 2000, launch.browser = interactive(),
   if (!is.null(port) && !port_free(port))
     stop("Port ", port, " is in use: treehouse may already be running at http://127.0.0.1:",
          port, call. = FALSE)
+  # only this computer can connect
   shiny::runApp(treehouse_app(poll_ms), launch.browser = launch.browser,
-                port = port)
+                port = port, host = "127.0.0.1")
 }
 
 #' The treehouse Shiny app object
@@ -91,7 +93,8 @@ load_all_projects <- function() {
   ps
 }
 
-project_tabs <- c(tree = "\u5047\u8a2d\u6a39", log = "\u7d00\u9304", report = "\u5831\u544a\u8207\u5716",
+project_tabs <- c(tree = "\u5047\u8a2d\u6a39", chat = "\u548c Claude \u5c0d\u8a71",
+                  log = "\u7d00\u9304", report = "\u5831\u544a\u8207\u5716",
                   paper = "\u7a3f\u5b50", plan = "plan.md")
 
 app_ui <- function(request) {
@@ -132,6 +135,7 @@ app_ui <- function(request) {
         htmltools::div(class = "th-tree",
           visNetwork::visNetworkOutput("tree", height = "520px")),
         shiny::uiOutput("leaf_detail")),
+      shiny::tabPanel("\u548c Claude \u5c0d\u8a71", value = "chat", chat_ui()),
       shiny::tabPanel("\u7d00\u9304", value = "log",
         htmltools::h4("\u7d00\u9304\uff08log.md\uff09"),
         htmltools::p(class = "kit-hint", "\u65b0\u7684\u5728\u4e0a\u9762\u3002\u53ef\u4ee5\u641c\u5c0b\u3002"),
@@ -366,6 +370,7 @@ app_server <- function(poll_ms) {
       ps[[input$proj]]
     })
     ok_cur <- shiny::reactive({ p <- cur(); shiny::req(p$state == "ok"); p })
+    chat_server(input, output, session, cur)
 
     output$scope_line <- shiny::renderUI({
       p <- cur()

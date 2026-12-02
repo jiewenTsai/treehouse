@@ -1,0 +1,614 @@
+# The chat tab: talk to Claude Code about one project, from inside treehouse.
+#
+# treehouse itself still never writes into a project. Claude does, in the
+# project folder, through `claude -p`. What Claude may use is set by command
+# line flags, not by asking it nicely:
+#   --restricted          no shell, no code running, file tools confined to
+#                         the project folder, user settings ignored
+#   --strict-mcp-config   no connectors (Gmail, Calendar, Notion ...)
+#   --permission-mode dontAsk + --allowedTools
+#                         anything not on the list is refused, and the refusal
+#                         is reported, so the user can allow it once
+# The server owns the claude process. Its output goes to a file under
+# ~/.treehouse/projects/<id>/runs/, so a reload of the page, or a second
+# browser tab, shows the same turn.
+
+# ---- settings ----------------------------------------------------------------
+
+chat_defaults <- list(
+  claude = "",            # path to the claude program; "" = look on PATH
+  model = "",             # "" = Claude Code's default
+  web = FALSE,            # allow WebSearch and WebFetch without asking
+  budget_usd = 3,         # stop a turn that costs more than this
+  mentor_plugin = "",     # a mentor plugin folder (has .claude-plugin/)
+  skills_dir = "~/.claude/skills"  # personal skills to pass along
+)
+
+chat_config_path <- function() file.path(th_home(), "config.yaml")
+
+#' Settings for the chat tab
+#'
+#' Read from `~/.treehouse/config.yaml`. `set_chat_config()` changes some of
+#' them and keeps the rest.
+#' @param ... Settings to change: `claude`, `model`, `web`, `budget_usd`,
+#'   `mentor_plugin`, `skills_dir`.
+#' @return The settings, as a list.
+#' @export
+chat_config <- function() {
+  f <- chat_config_path()
+  x <- if (file.exists(f)) tryCatch(
+    yaml::yaml.load(paste(read_lines_utf8(f), collapse = "\n")),
+    error = function(e) NULL) else NULL
+  cfg <- chat_defaults
+  for (k in intersect(names(x), names(cfg))) if (!is.null(x[[k]])) cfg[[k]] <- x[[k]]
+  cfg$web <- isTRUE(as.logical(cfg$web))
+  cfg$budget_usd <- suppressWarnings(as.numeric(cfg$budget_usd))
+  if (!length(cfg$budget_usd) || is.na(cfg$budget_usd)) cfg$budget_usd <- chat_defaults$budget_usd
+  for (k in c("claude", "model", "mentor_plugin", "skills_dir"))
+    cfg[[k]] <- as.character(cfg[[k]] %||% "")[1]
+  cfg
+}
+
+#' @rdname chat_config
+#' @export
+set_chat_config <- function(...) {
+  new <- list(...)
+  bad <- setdiff(names(new), names(chat_defaults))
+  if (length(bad)) stop("Unknown setting: ", paste(bad, collapse = ", "), call. = FALSE)
+  cfg <- chat_config()
+  for (k in names(new)) cfg[[k]] <- new[[k]]
+  dir.create(th_home(), recursive = TRUE, showWarnings = FALSE)
+  write_atomic(yaml::as.yaml(cfg), chat_config_path())
+  invisible(chat_config())
+}
+
+# The claude program, or "" when it cannot be found
+find_claude <- function(cfg = chat_config()) {
+  if (nzchar(cfg$claude)) return(if (file.exists(path.expand(cfg$claude))) norm_path(cfg$claude) else "")
+  for (nm in c("claude", "claude.exe", "claude.cmd")) {
+    w <- Sys.which(nm)
+    if (nzchar(w)) return(norm_path(w))
+  }
+  # a background job has a short PATH; look where installers put it
+  home <- path.expand("~")
+  cand <- c(file.path(home, ".local", "bin", "claude"), "/opt/homebrew/bin/claude",
+            "/usr/local/bin/claude", file.path(home, ".claude", "local", "claude"),
+            file.path(Sys.getenv("APPDATA"), "npm", "claude.cmd"),
+            file.path(home, ".local", "bin", "claude.exe"))
+  hit <- cand[file.exists(cand)]
+  if (length(hit)) norm_path(hit[1]) else ""
+}
+
+# ---- tools -------------------------------------------------------------------
+
+# always allowed: reading and editing inside the project, and skills
+chat_safe_tools <- c("Read", "Edit", "Write", "Glob", "Grep", "Skill")
+# offered to Claude but refused unless allowed, so a refusal is reported
+chat_ask_tools <- c("Bash", "WebSearch", "WebFetch")
+
+chat_allowed <- function(cfg, extra = character()) {
+  unique(c(chat_safe_tools, if (isTRUE(cfg$web)) c("WebSearch", "WebFetch"), extra))
+}
+
+chat_system_note <- paste(
+  "You are running inside treehouse, a local dashboard, in the project folder.",
+  "You can read and edit files in this folder and use skills.",
+  "Running commands and using the internet are refused unless the user allows them;",
+  "when you need one, try it once: the user sees the refusal and can allow it once.",
+  "There are no connectors (mail, calendar, Notion). Reply in the user's language.")
+
+# A plugin folder holding copies of the user's personal skills, since
+# --restricted does not read ~/.claude. Skills the mentor plugin already has
+# are left out, so its newer copy wins.
+prepare_skill_plugin <- function(cfg) {
+  src <- path.expand(cfg$skills_dir %||% "")
+  if (!nzchar(src) || !dir.exists(src)) return(character())
+  dirs <- list.dirs(src, recursive = FALSE)
+  dirs <- dirs[file.exists(file.path(dirs, "SKILL.md"))]
+  if (nzchar(cfg$mentor_plugin)) {
+    have <- basename(list.dirs(file.path(path.expand(cfg$mentor_plugin), "skills"), recursive = FALSE))
+    dirs <- dirs[!basename(dirs) %in% have]
+  }
+  if (!length(dirs)) return(character())
+  out <- file.path(th_home(), "skills-plugin")
+  unlink(file.path(out, "skills"), recursive = TRUE)
+  dir.create(file.path(out, ".claude-plugin"), recursive = TRUE, showWarnings = FALSE)
+  dir.create(file.path(out, "skills"), recursive = TRUE, showWarnings = FALSE)
+  writeLines(jsonlite::toJSON(list(name = "my-skills", version = "1.0.0",
+    description = "Copies of personal skills, made by treehouse for its chat tab"),
+    auto_unbox = TRUE, pretty = TRUE), file.path(out, ".claude-plugin", "plugin.json"))
+  for (d in dirs) file.copy(d, file.path(out, "skills"), recursive = TRUE)
+  norm_path(out)
+}
+
+chat_plugin_dirs <- function(cfg) {
+  mp <- path.expand(cfg$mentor_plugin %||% "")
+  c(if (nzchar(mp) && dir.exists(file.path(mp, ".claude-plugin"))) norm_path(mp),
+    prepare_skill_plugin(cfg))
+}
+
+# The command line for one turn. The prompt goes in on stdin.
+chat_args <- function(cfg, session_id = NULL, extra = character(),
+                      plugin_dirs = character()) {
+  allowed <- chat_allowed(cfg, extra)
+  tools <- unique(c(chat_safe_tools, chat_ask_tools, sub("\\(.*$", "", extra)))
+  c("-p", "--output-format", "stream-json", "--verbose",
+    "--restricted", "--strict-mcp-config",
+    "--permission-mode", "dontAsk",
+    "--tools", paste(tools, collapse = ","),
+    "--allowedTools", allowed,
+    "--append-system-prompt", chat_system_note,
+    if (is.finite(cfg$budget_usd) && cfg$budget_usd > 0)
+      c("--max-budget-usd", format(cfg$budget_usd)),
+    if (nzchar(cfg$model)) c("--model", cfg$model),
+    unlist(lapply(plugin_dirs, function(d) c("--plugin-dir", d))),
+    if (!is.null(session_id) && nzchar(session_id)) c("--resume", session_id))
+}
+
+# The rule that allows one refused call again
+denial_rule <- function(tool, input) {
+  if (identical(tool, "Bash") && !is.null(input$command))
+    return(paste0("Bash(", input$command, ")"))
+  if (identical(tool, "WebFetch") && !is.null(input$url)) {
+    host <- sub("^https?://([^/:]+).*$", "\\1", input$url)
+    return(paste0("WebFetch(domain:", host, ")"))
+  }
+  tool
+}
+
+# ---- where runs are kept -----------------------------------------------------
+
+chat_dir <- function(path) {
+  path <- norm_path(path)
+  tmp <- tempfile(); on.exit(unlink(tmp))
+  writeLines(tolower(path), tmp, useBytes = TRUE)
+  id <- substr(unname(tools::md5sum(tmp)), 1, 10)
+  slug <- gsub("[^A-Za-z0-9_-]+", "-", basename(path))
+  d <- file.path(th_home(), "projects", paste0(substr(slug, 1, 40), "-", id))
+  dir.create(file.path(d, "runs"), recursive = TRUE, showWarnings = FALSE)
+  if (!file.exists(file.path(d, "path.txt"))) writeLines(path, file.path(d, "path.txt"))
+  d
+}
+
+read_json_file <- function(f, default = list()) {
+  if (!file.exists(f)) return(default)
+  tryCatch(jsonlite::fromJSON(paste(read_lines_utf8(f), collapse = "\n"),
+                              simplifyVector = FALSE), error = function(e) default)
+}
+write_json_file <- function(x, f) {
+  write_atomic(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null", digits = NA,
+                                pretty = TRUE), f)
+}
+
+chat_state <- function(dir) read_json_file(file.path(dir, "chat.json"),
+  list(session_id = NULL, cost_total = 0, context = 0, turns = 0))
+
+#' Start a new conversation for a project
+#'
+#' The next message starts a fresh Claude Code session. Earlier turns stay
+#' on the page.
+#' @param path The project folder.
+#' @keywords internal
+chat_new_session <- function(path) {
+  d <- chat_dir(path)
+  write_json_file(list(session_id = NULL, cost_total = 0, context = 0, turns = 0),
+                  file.path(d, "chat.json"))
+  invisible(TRUE)
+}
+
+turn_files <- function(dir, turn) {
+  b <- file.path(dir, "runs", turn)
+  list(meta = paste0(b, ".meta.json"), out = paste0(b, ".jsonl"),
+       err = paste0(b, ".err.txt"), prompt = paste0(b, ".prompt.txt"),
+       before = paste0(b, ".before.rds"))
+}
+
+chat_turns <- function(dir) {
+  f <- list.files(file.path(dir, "runs"), "^\\d{4}\\.meta\\.json$")
+  sort(sub("\\.meta\\.json$", "", f))
+}
+
+# ---- running a turn ----------------------------------------------------------
+
+th_state$runs <- list()   # chat_dir -> list(px, turn)
+
+chat_running <- function(dir) {
+  r <- th_state$runs[[dir]]
+  !is.null(r) && isTRUE(tryCatch(r$px$is_alive(), error = function(e) FALSE))
+}
+
+# The environment for claude: drop the variables that make it think it runs
+# inside another Claude Code session.
+chat_env <- function() {
+  e <- Sys.getenv()
+  e <- e[!names(e) %in% c("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT")]
+  c(stats::setNames(as.character(e), names(e)), LANG = if (nzchar(Sys.getenv("LANG"))) Sys.getenv("LANG") else "en_US.UTF-8")
+}
+
+#' Send a message to Claude about a project
+#'
+#' Starts one `claude -p` turn in the project folder and returns at once.
+#' The turn runs in the background; [chat_check()] finishes it.
+#' @param path The project folder.
+#' @param prompt The message.
+#' @param extra Rules allowed for this turn only, like `"Bash(Rscript run.R)"`.
+#' @param cfg Settings from [chat_config()].
+#' @return The turn number, as text.
+#' @keywords internal
+chat_send <- function(path, prompt, extra = character(), cfg = chat_config()) {
+  path <- norm_path(path)
+  if (!dir.exists(path)) stop("The project folder does not exist.", call. = FALSE)
+  if (!nzchar(trimws(prompt))) stop("The message is empty.", call. = FALSE)
+  dir <- chat_dir(path)
+  if (chat_running(dir)) stop("Claude is still working on the last message.", call. = FALSE)
+  claude <- find_claude(cfg)
+  if (!nzchar(claude)) stop("Cannot find the claude program. Set its path in the chat settings.", call. = FALSE)
+  # an earlier turn left running by a restart is closed first
+  for (t in chat_turns(dir)) chat_finish(path, dir, t)
+
+  st <- chat_state(dir)
+  turns <- chat_turns(dir)
+  turn <- sprintf("%04d", if (length(turns)) as.integer(max(turns)) + 1L else 1L)
+  f <- turn_files(dir, turn)
+  writeLines(enc2utf8(prompt), f$prompt, useBytes = TRUE)
+  p0 <- tryCatch(read_project(path), error = function(e) NULL)
+  saveRDS(list(files = snapshot_files(path),
+               seen = if (!is.null(p0) && identical(p0$state, "ok")) seen_snapshot(p0)),
+          f$before)
+  meta <- list(turn = turn, prompt = prompt, extra = as.list(extra),
+               started = format(Sys.time(), "%Y-%m-%d %H:%M:%S"),
+               status = "running", session_in = st$session_id,
+               cost_before = st$cost_total %||% 0, model = cfg$model)
+  write_json_file(meta, f$meta)
+
+  args <- chat_args(cfg, st$session_id, extra, chat_plugin_dirs(cfg))
+  cmd <- claude; pre <- character()
+  if (grepl("\\.cmd$", claude, ignore.case = TRUE)) { cmd <- "cmd.exe"; pre <- c("/c", claude) }
+  px <- tryCatch(processx::process$new(
+    cmd, c(pre, args), wd = path, stdin = f$prompt, stdout = f$out, stderr = f$err,
+    env = chat_env(), cleanup_tree = TRUE),
+    error = function(e) e)
+  if (inherits(px, "error")) {
+    meta$status <- "error"; meta$error <- conditionMessage(px)
+    write_json_file(meta, f$meta)
+    stop(conditionMessage(px), call. = FALSE)
+  }
+  th_state$runs[[dir]] <- list(px = px, turn = turn)
+  turn
+}
+
+#' Stop the turn that is running
+#' @param path The project folder.
+#' @keywords internal
+chat_cancel <- function(path) {
+  dir <- chat_dir(path)
+  r <- th_state$runs[[dir]]
+  if (is.null(r)) return(invisible(FALSE))
+  tryCatch(r$px$kill_tree(), error = function(e) tryCatch(r$px$kill(), error = function(e) NULL))
+  chat_finish(path, dir, r$turn, status = "cancelled")
+  invisible(TRUE)
+}
+
+#' Finish turns whose claude process has ended
+#'
+#' Safe to call often: a turn is finished once. Returns TRUE while a turn
+#' is still running.
+#' @param path The project folder.
+#' @keywords internal
+chat_check <- function(path) {
+  dir <- chat_dir(path)
+  if (chat_running(dir)) return(TRUE)
+  r <- th_state$runs[[dir]]
+  if (!is.null(r)) chat_finish(path, dir, r$turn)
+  FALSE
+}
+
+chat_finish <- function(path, dir, turn, status = NULL) {
+  f <- turn_files(dir, turn)
+  meta <- read_json_file(f$meta)
+  if (!identical(meta$status, "running")) return(invisible(meta))
+  if (is.null(status) && chat_running(dir) && identical(th_state$runs[[dir]]$turn, turn))
+    return(invisible(meta))
+  ev <- parse_stream(f$out)
+  res <- ev$result
+  meta$status <- status %||% (if (is.null(res)) "interrupted"
+                              else if (isTRUE(res$is_error)) "error" else "done")
+  meta$ended <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
+  meta$session_out <- res$session_id %||% ev$session_id %||% meta$session_in
+  if (!is.null(res$total_cost_usd)) {
+    same <- identical(meta$session_out, meta$session_in)
+    meta[["cost"]] <- res$total_cost_usd - if (same) as.numeric(meta$cost_before %||% 0) else 0
+    meta$cost_total <- res$total_cost_usd
+  }
+  meta$result_text <- res$result
+  meta$subtype <- res$subtype
+  meta$duration_s <- if (!is.null(res$duration_ms)) round(res$duration_ms / 1000) else NULL
+  meta$context <- ev$context
+  meta$denials <- lapply(res$permission_denials %||% list(), function(d) list(
+    tool = d$tool_name %||% "", what = tool_summary(d$tool_name %||% "", d$tool_input %||% list(), path),
+    rule = denial_rule(d$tool_name %||% "", d$tool_input %||% list())))
+  if (is.null(res) && file.exists(f$err)) {
+    err <- tryCatch(utils::tail(read_lines_utf8(f$err), 8), error = function(e) character())
+    meta$error <- paste(err, collapse = "\n")
+  }
+  before <- tryCatch(readRDS(f$before), error = function(e) NULL)
+  if (!is.null(before)) {
+    meta$files <- compare_snapshots(before$files, snapshot_files(path))
+    p1 <- tryCatch(read_project(path), error = function(e) NULL)
+    if (!is.null(p1) && !is.null(before$seen)) meta$progress <- changes_since(p1, before$seen)
+    unlink(f$before)
+  }
+  write_json_file(meta, f$meta)
+
+  st <- chat_state(dir)
+  if (!is.null(meta$session_out)) {
+    if (!identical(st$session_id, meta$session_out)) st$turns <- 0
+    st$session_id <- meta$session_out
+  }
+  if (!is.null(meta$cost_total)) st$cost_total <- meta$cost_total
+  if (!is.null(ev$context)) st$context <- ev$context
+  st$turns <- (st$turns %||% 0) + 1
+  write_json_file(st, file.path(dir, "chat.json"))
+  if (identical(th_state$runs[[dir]]$turn, turn)) th_state$runs[[dir]] <- NULL
+  invisible(meta)
+}
+
+# ---- reading claude's output -------------------------------------------------
+
+# The events of one turn: Claude's text, the tools it used, and the result.
+parse_stream <- function(file) {
+  out <- list(events = list(), result = NULL, session_id = NULL, context = NULL)
+  if (!file.exists(file)) return(out)
+  lines <- tryCatch(read_lines_utf8(file), error = function(e) character())
+  for (l in lines[nzchar(lines)]) {
+    d <- tryCatch(jsonlite::fromJSON(l, simplifyVector = FALSE), error = function(e) NULL)
+    if (is.null(d)) next   # a line still being written
+    if (identical(d$type, "system") && identical(d$subtype, "init")) {
+      out$session_id <- d$session_id
+    } else if (identical(d$type, "assistant")) {
+      u <- d$message$usage
+      if (!is.null(u)) out$context <- sum(unlist(u[c("input_tokens", "cache_read_input_tokens",
+                                                     "cache_creation_input_tokens")]), na.rm = TRUE)
+      for (b in d$message$content) {
+        if (identical(b$type, "text") && nzchar(trimws(b$text %||% "")))
+          out$events[[length(out$events) + 1]] <- list(kind = "text", text = b$text)
+        else if (identical(b$type, "tool_use"))
+          out$events[[length(out$events) + 1]] <- list(kind = "tool", name = b$name,
+                                                        input = b$input %||% list())
+      }
+    } else if (identical(d$type, "result")) {
+      out$result <- d
+    }
+  }
+  out
+}
+
+# One short line for a tool call, in plain words
+tool_summary <- function(name, input, root = NULL) {
+  f <- function(x) if (is.null(x)) "" else if (!is.null(root)) rel_path(x, root) else x
+  cut <- function(x, n = 80) { x <- gsub("\\s+", " ", x %||% ""); if (nchar(x) > n) paste0(substr(x, 1, n), "\u2026") else x }
+  switch(name,
+    Read = paste("\u8b80", f(input$file_path)),
+    Edit = paste("\u6539", f(input$file_path)),
+    MultiEdit = paste("\u6539", f(input$file_path)),
+    Write = paste("\u5beb", f(input$file_path)),
+    Glob = paste("\u627e\u6a94\u6848", cut(input$pattern)),
+    Grep = paste("\u641c\u5c0b", cut(input$pattern)),
+    Skill = paste("\u8f09\u5165 skill", input$skill %||% input$command %||% ""),
+    Bash = paste("\u57f7\u884c", cut(input$command)),
+    WebSearch = paste("\u4e0a\u7db2\u641c\u5c0b", cut(input$query)),
+    WebFetch = paste("\u8b80\u7db2\u9801", cut(input$url)),
+    name)
+}
+
+# ---- what changed in the folder ----------------------------------------------
+
+text_ext <- c("md", "markdown", "txt", "yaml", "yml", "qmd", "rmd", "r", "py",
+              "tex", "bib", "csv", "json", "toml", "css", "html", "lua")
+skip_dirs <- c(".git", "renv", "node_modules", ".Rproj.user", ".quarto", "_freeze")
+
+# Files in a project: size and time for all, text for small text files
+snapshot_files <- function(path, max_text = 5e5, max_total = 2e7) {
+  path <- norm_path(path)
+  fs <- list.files(path, recursive = TRUE, all.files = FALSE, full.names = TRUE)
+  rel <- rel_path(fs, path)
+  top <- sub("/.*$", "", rel)
+  keep <- !(top %in% skip_dirs) & !grepl("^report/estimates/", rel) &
+    !grepl("(^|/)(\\.git|renv|node_modules)/", rel)
+  fs <- fs[keep]; rel <- rel[keep]
+  info <- file.info(fs)
+  total <- 0
+  out <- vector("list", length(fs)); names(out) <- rel
+  for (i in seq_along(fs)) {
+    ext <- tolower(tools::file_ext(fs[i]))
+    txt <- NULL
+    if (ext %in% text_ext && isTRUE(info$size[i] <= max_text) && total < max_total) {
+      txt <- tryCatch(read_lines_utf8(fs[i]), error = function(e) NULL)
+      total <- total + info$size[i]
+    }
+    out[[i]] <- list(size = info$size[i], mtime = format(info$mtime[i], "%Y-%m-%d %H:%M:%OS6"),
+                     text = txt)
+  }
+  out
+}
+
+compare_snapshots <- function(before, after) {
+  if (is.null(before)) return(list())
+  changed <- list()
+  for (f in union(names(before), names(after))) {
+    a <- before[[f]]; b <- after[[f]]
+    if (is.null(a)) {
+      changed[[length(changed) + 1]] <- list(file = f, kind = "added",
+        add = length(b$text), del = 0, diff = if (!is.null(b$text)) paste0("+", utils::head(b$text, 200)))
+    } else if (is.null(b)) {
+      changed[[length(changed) + 1]] <- list(file = f, kind = "removed", add = 0,
+                                             del = length(a$text), diff = character())
+    } else if (!identical(a$size, b$size) || !identical(a$mtime, b$mtime)) {
+      if (!is.null(a$text) && !is.null(b$text)) {
+        if (identical(a$text, b$text)) next
+        d <- line_diff(a$text, b$text)
+        changed[[length(changed) + 1]] <- list(file = f, kind = "modified",
+          add = sum(startsWith(d, "+")), del = sum(startsWith(d, "-")), diff = d)
+      } else {
+        changed[[length(changed) + 1]] <- list(file = f, kind = "modified", add = NA,
+                                               del = NA, diff = character())
+      }
+    }
+  }
+  changed
+}
+
+# A unified-style diff of two sets of lines, with `context` lines around each
+# change. Lines start with "+", "-", " " or "@" (a gap).
+line_diff <- function(old, new, context = 2L, max_cells = 4e6) {
+  n <- length(old); m <- length(new)
+  pre <- 0L
+  while (pre < min(n, m) && identical(old[pre + 1L], new[pre + 1L])) pre <- pre + 1L
+  suf <- 0L
+  while (suf < min(n, m) - pre && identical(old[n - suf], new[m - suf])) suf <- suf + 1L
+  a <- old[seq_len(n - pre - suf) + pre]
+  b <- new[seq_len(m - pre - suf) + pre]
+  if (as.numeric(length(a)) * length(b) > max_cells) {
+    ops <- c(paste0("-", a), paste0("+", b))
+  } else {
+    # longest common subsequence on the changed middle
+    la <- length(a); lb <- length(b)
+    L <- matrix(0L, la + 1L, lb + 1L)
+    for (i in rev(seq_len(la))) for (j in rev(seq_len(lb)))
+      L[i, j] <- if (identical(a[i], b[j])) L[i + 1L, j + 1L] + 1L else max(L[i + 1L, j], L[i, j + 1L])
+    ops <- character(); i <- 1L; j <- 1L
+    while (i <= la || j <= lb) {
+      if (i <= la && j <= lb && identical(a[i], b[j])) { ops <- c(ops, paste0(" ", a[i])); i <- i + 1L; j <- j + 1L }
+      else if (i <= la && (j > lb || L[i + 1L, j] >= L[i, j + 1L])) { ops <- c(ops, paste0("-", a[i])); i <- i + 1L }
+      else { ops <- c(ops, paste0("+", b[j])); j <- j + 1L }
+    }
+  }
+  all <- c(paste0(" ", old[seq_len(pre)]), ops, paste0(" ", old[seq_len(suf) + n - suf]))
+  ch <- which(!startsWith(all, " "))
+  if (!length(ch)) return(character())
+  keep <- rep(FALSE, length(all))
+  for (k in ch) keep[max(1L, k - context):min(length(all), k + context)] <- TRUE
+  out <- character(); last <- 0L
+  for (k in which(keep)) {
+    if (last && k > last + 1L) out <- c(out, "@ \u2026")
+    out <- c(out, all[k]); last <- k
+  }
+  out
+}
+
+# ---- showing it --------------------------------------------------------------
+
+# Markdown from Claude, made safe: raw HTML is shown as text and only web and
+# mail links stay links.
+safe_markdown <- function(text) {
+  lines <- strsplit(text %||% "", "\n", fixed = TRUE)[[1]]
+  fence <- FALSE
+  for (i in seq_along(lines)) {
+    if (grepl("^\\s*(```|~~~)", lines[i])) { fence <- !fence; next }
+    if (fence) next
+    # escape "<" outside inline code; inside code, markdown escapes it
+    m <- gregexpr("`+[^`]*`+", lines[i])
+    code <- regmatches(lines[i], m)[[1]]
+    rest <- gsub("<", "&lt;", regmatches(lines[i], m, invert = TRUE)[[1]], fixed = TRUE)
+    out <- rest[1]
+    for (k in seq_along(code)) out <- paste0(out, code[k], rest[k + 1])
+    lines[i] <- out
+  }
+  html <- commonmark::markdown_html(paste(lines, collapse = "\n"), extensions = TRUE)
+  html <- gsub('href="(?!https?://|mailto:|#)[^"]*"', 'href="#"', html, perl = TRUE, ignore.case = TRUE)
+  html <- gsub("<a href=", '<a target="_blank" rel="noopener noreferrer" href=', html, fixed = TRUE)
+  htmltools::HTML(html)
+}
+
+fmt_usd <- function(x) if (is.null(x) || is.na(x)) "" else sprintf("US$%.2f", x)
+
+status_label <- c(running = "\u9032\u884c\u4e2d", done = "\u5b8c\u6210", error = "\u51fa\u932f",
+                  cancelled = "\u5df2\u505c\u6b62", interrupted = "\u4e2d\u65b7\uff08app \u91cd\u958b\u904e\uff09")
+
+turn_ui <- function(path, dir, turn) {
+  f <- turn_files(dir, turn)
+  meta <- read_json_file(f$meta)
+  ev <- parse_stream(f$out)
+  running <- identical(meta$status, "running")
+  # the tools Claude used, grouped between its messages
+  body <- list(); tools <- character()
+  flush <- function() {
+    if (length(tools)) body[[length(body) + 1]] <<- htmltools::div(class = "th-chat-tools",
+      lapply(tools, function(t) htmltools::div(t)))
+    tools <<- character()
+  }
+  for (e in ev$events) {
+    if (e$kind == "tool") tools <- c(tools, tool_summary(e$name, e$input, path))
+    else { flush(); body[[length(body) + 1]] <- htmltools::div(class = "th-chat-claude", safe_markdown(e$text)) }
+  }
+  flush()
+  foot <- turn_footer(meta, turn)
+  htmltools::div(class = paste("th-turn", if (running) "th-turn-running"),
+    htmltools::div(class = "th-chat-user",
+      htmltools::span(class = "th-chat-when", meta$started %||% ""),
+      htmltools::div(meta$prompt %||% "")),
+    body,
+    if (running) htmltools::div(class = "th-chat-wait", "Claude \u6b63\u5728\u505a\u2026"),
+    foot)
+}
+
+turn_footer <- function(meta, turn) {
+  if (identical(meta$status, "running")) return(NULL)
+  st <- meta$status %||% "done"
+  line <- paste(c(status_label[[st]] %||% st,
+                  if (!is.null(meta$duration_s)) paste0(meta$duration_s, " \u79d2"),
+                  if (!is.null(meta[["cost"]])) paste("\u9019\u4e00\u8f2a", fmt_usd(meta[["cost"]])),
+                  if (identical(meta$subtype, "error_max_budget_usd")) "\u8d85\u904e\u9810\u7b97\uff0c\u5df2\u505c\u4e0b",
+                  if (length(meta$extra)) paste("\u9019\u4e00\u8f2a\u5141\u8a31\uff1a", paste(unlist(meta$extra), collapse = "\u3001"))),
+                collapse = " \u00b7 ")
+  files <- meta$files %||% list()
+  prog <- meta$progress
+  den <- meta$denials %||% list()
+  htmltools::div(class = "th-chat-foot",
+    htmltools::div(class = paste("th-chat-status", paste0("th-st-", st)), line),
+    if (!is.null(meta$error) && nzchar(meta$error))
+      htmltools::tags$pre(class = "th-raw", meta$error),
+    if (length(den)) htmltools::div(class = "th-chat-denied",
+      htmltools::strong("\u88ab\u64cb\u4e0b\u7684\u52d5\u4f5c"),
+      lapply(seq_along(den), function(i) htmltools::div(
+        htmltools::code(den[[i]]$what),
+        htmltools::tags$button(type = "button", class = "btn btn-sm btn-outline-warning th-allow",
+          onclick = sprintf("Shiny.setInputValue('chat_allow', {turn: %s, i: %d, n: Math.random()}, {priority: 'event'})",
+                            js_quote(turn), i),
+          "\u5141\u8a31\u4e00\u6b21\u518d\u8a66")))),
+    if (!is.null(prog)) htmltools::div(class = "th-chat-progress",
+      htmltools::strong("\u5c08\u6848\u7684\u8b8a\u5316"),
+      htmltools::tags$ul(
+        if (isTRUE(prog$new_log > 0)) htmltools::tags$li(sprintf("\u7d00\u9304\u591a\u4e86 %d \u884c", prog$new_log)),
+        lapply(unlist(prog$leaf_moves), function(x) htmltools::tags$li("\u8449\u5b50 ", x)),
+        if (length(prog$added)) htmltools::tags$li("\u65b0\u8449\u5b50\uff1a", paste(unlist(prog$added), collapse = "\u3001")),
+        if (isTRUE(prog$next_changed)) htmltools::tags$li("\u4e0b\u4e00\u6b65\u6539\u4e86"))),
+    if (length(files)) htmltools::div(class = "th-chat-files",
+      htmltools::strong(sprintf("\u6539\u4e86 %d \u500b\u6a94", length(files))),
+      lapply(files, file_diff_ui)))
+}
+
+file_diff_ui <- function(x) {
+  kind <- switch(x$kind, added = "\u65b0\u6a94", removed = "\u522a\u6389", "\u4fee\u6539")
+  n <- if (is.na(x$add %||% NA)) "" else sprintf(" +%s \u2212%s", x$add, x$del)
+  d <- unlist(x$diff)
+  htmltools::tags$details(class = "th-diff",
+    htmltools::tags$summary(htmltools::code(x$file), " ", kind, n),
+    # built as one string: whitespace between tags would show inside <pre>
+    if (length(d)) htmltools::tags$pre(class = "th-raw th-diff-body", htmltools::HTML(paste0(
+      '<span class="', vapply(substr(d, 1, 1), function(k) switch(k,
+        "+" = "th-add", "-" = "th-del", "@" = "th-gap", "th-ctx"), ""), '">',
+      htmltools::htmlEscape(d), "</span>", collapse = "\n")))
+    else htmltools::p(class = "kit-hint", "\u4e0d\u662f\u6587\u5b57\u6a94\uff0c\u6216\u592a\u5927\uff0c\u4e0d\u986f\u793a\u5167\u5bb9\u3002"))
+}
+
+# Is this browser connection from this computer, to this computer? Stops other
+# websites (cross-site WebSocket requests) and DNS rebinding from driving the
+# chat.
+local_request <- function(req) {
+  host <- tolower(req$HTTP_HOST %||% "")
+  ok_host <- grepl("^(127\\.0\\.0\\.1|localhost|\\[::1\\])(:[0-9]+)?$", host)
+  origin <- tolower(req$HTTP_ORIGIN %||% "")
+  ok_origin <- !nzchar(origin) || identical(origin, paste0("http://", host))
+  ok_host && ok_origin
+}
