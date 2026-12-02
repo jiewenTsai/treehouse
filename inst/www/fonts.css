@@ -1,0 +1,7 @@
+/* treehouse fonts, bundled (see fonts/README.md) */
+@font-face { font-family: "TH DM Sans"; src: url("fonts/DMSans.woff2") format("woff2");
+  font-weight: 100 1000; font-style: normal; font-display: swap; }
+@font-face { font-family: "TH JetBrains Mono"; src: url("fonts/JetBrainsMono.woff2") format("woff2");
+  font-weight: 100 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "TH Noto Sans TC"; src: url("fonts/NotoSansTC-big5.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap; }

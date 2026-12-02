@@ -7,10 +7,16 @@
 read_log(path)
 }
 \arguments{
-\item{path}{Path to log.md.}
+\item{path}{Path to log.md.
+A WITHDRAW line (mentor 8.1.2) whose "what" starts with
+`withdraws YYYY-MM-DD "first words" ...` takes back the earlier lines
+with the same part and date whose "what" starts with a quoted text (all
+of them but DECISION and STATUS when nothing is quoted); those lines get
+`withdrawn = TRUE`.}
 }
 \value{
-A data frame with columns date, type, part, what, why, who.
+A data frame with columns date, type, part, what, why, who,
+  withdrawn.
 }
 \description{
 Each entry is one line: `YYYY-MM-DD | TYPE | part | what | why | who`.

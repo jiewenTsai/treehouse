@@ -111,3 +111,18 @@ test_that("service files for macOS, Linux and Windows", {
   expect_match(service_plist(8790, "windows"), "WScript.Shell")
   expect_match(runner_script(8790, loop = TRUE), "repeat")
 })
+
+test_that("WITHDRAW takes back the named lines only", {
+  f <- tempfile(fileext = ".md")
+  writeLines(c(
+    "2026-12-03 | NOTE | leaf 2d | run started: R/leaf2d.R | next | mentor",
+    "2026-12-03 | NOTE | leaf 2d | checks: 400 of 400 | file | mentor",
+    "2026-12-03 | NOTE | leaf 2d | read: passed | ghost row | mentor",
+    "2026-12-03 | NOTE | leaf 2c | read: passed | other leaf | mentor",
+    "2026-12-03 | DECISION | leaf 2d | rerun | void | author",
+    "2026-12-03 | WITHDRAW | leaf 2d | withdraws 2026-12-03 \"checks:\" \"read:\": old sim_lib.R | void | mentor",
+    "2026-12-03 | NOTE | leaf 2d | read: rerun passed | new run | mentor",
+    "2026-12-04 | WITHDRAW | leaf 2c | withdraws 2026-12-03: all of it | void | mentor"), f)
+  l <- read_log(f)
+  expect_equal(l$withdrawn, c(FALSE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE))
+})

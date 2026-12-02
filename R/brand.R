@@ -33,13 +33,20 @@ treehouse_brand <- function() {
 
 # Fonts: Noto Sans TC for Chinese; DM Sans for Latin text (a clean
 # geometric sans close to Claude's interface face); JetBrains Mono for code.
+# They are bundled in inst/www/fonts (SIL OFL), so nothing is fetched from
+# the internet; system fonts follow as a fallback on every platform.
 font_link <- function() {
-  htmltools::tags$link(rel = "stylesheet", href = paste0(
-    "https://fonts.googleapis.com/css2?",
-    "family=DM+Sans:wght@400;500;700",
-    "&family=Noto+Sans+TC:wght@400;500;700",
-    "&family=JetBrains+Mono:wght@400;700&display=swap"))
+  htmltools::htmlDependency(
+    "treehouse-fonts", as.character(utils::packageVersion("treehouse")),
+    src = system.file("www", package = "treehouse"),
+    stylesheet = "fonts.css", all_files = TRUE)
 }
+
+font_sans <- paste("'TH DM Sans'", "'TH Noto Sans TC'", "'PingFang TC'",
+                   "'Microsoft JhengHei'", "'Noto Sans CJK TC'", "system-ui",
+                   "sans-serif", sep = ", ")
+font_mono <- paste("'TH JetBrains Mono'", "'TH Noto Sans TC'", "Menlo", "Consolas",
+                   "'DejaVu Sans Mono'", "monospace", sep = ", ")
 
 # Restrained dark: neutral surfaces, Dracula colours only as thin accents,
 # text and state colours. No large saturated blocks.
@@ -55,15 +62,15 @@ dracula_css <- "
   --bs-body-color: #f8f8f2;
   --bs-body-bg: #282a36;
   --bs-border-color: #44475a;
-  --bs-font-sans-serif: 'DM Sans', 'Noto Sans TC', system-ui, sans-serif;
-  --bs-body-font-family: 'DM Sans', 'Noto Sans TC', system-ui, sans-serif;
-  --bs-font-monospace: 'JetBrains Mono', 'Noto Sans TC', Menlo, monospace;
+  --bs-font-sans-serif: FONT_SANS;
+  --bs-body-font-family: FONT_SANS;
+  --bs-font-monospace: FONT_MONO;
 }
 html, body, button, input, select, textarea, .selectize-input, .selectize-dropdown,
 h1, h2, h3, h4, h5, h6, .btn, .nav-link {
-  font-family: 'DM Sans', 'Noto Sans TC', system-ui, sans-serif !important;
+  font-family: FONT_SANS !important;
 }
-code, pre, kbd, .kit-code, .kit-mono { font-family: 'JetBrains Mono', 'Noto Sans TC', Menlo, monospace !important; }
+code, pre, kbd, .kit-code, .kit-mono { font-family: FONT_MONO !important; }
 code { color: #ff79c6; background: transparent; }
 body { color: #f8f8f2; background: #282a36; }
 h4, h5 { color: #f8f8f2; }
@@ -192,3 +199,7 @@ details > summary { color: #f8f8f2; }
 .th-warn { color: #f1fa8c; }
 .th-legend i { border-width: 2px; }
 "
+
+theme_css <- function() {
+  gsub("FONT_MONO", font_mono, gsub("FONT_SANS", font_sans, dracula_css, fixed = TRUE), fixed = TRUE)
+}

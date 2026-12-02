@@ -100,9 +100,12 @@ app_ui <- function(request) {
   kitDesign::kit_page(
     "treehouse", "\u8ad6\u6587\u5c08\u6848\u7e3d\u89bd",
     version = ver, brand = brand,
+    # fonts come from treehouse itself, so nothing is fetched from the
+    # internet: drop the Google Fonts links kitDesign's theme adds
+    htmltools::suppressDependencies("Chiron_GoRound_TC", "JetBrains_Mono"),
     font_link(),
     htmltools::tags$style(htmltools::HTML(app_css)),
-    htmltools::tags$style(htmltools::HTML(dracula_css)),
+    htmltools::tags$style(htmltools::HTML(theme_css())),
     htmltools::tags$script(htmltools::HTML(reconnect_js)),
     kitDesign::kit_navgroups(list(
       kitDesign::kit_navgroup("\u7e3d\u89bd", c(home = "\u6240\u6709\u5c08\u6848")),
@@ -437,7 +440,7 @@ app_server <- function(poll_ms) {
         visNetwork::visHierarchicalLayout(direction = "UD", levelSeparation = 110,
                                           nodeSpacing = 190, sortMethod = "directed") |>
         visNetwork::visEdges(arrows = "to", color = dracula[["comment"]]) |>
-        visNetwork::visNodes(font = list(size = 14, face = "DM Sans, Noto Sans TC, system-ui"),
+        visNetwork::visNodes(font = list(size = 14, face = "'TH DM Sans', 'TH Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif"),
                              margin = 8, widthConstraint = list(maximum = 230),
                              shapeProperties = list(borderRadius = 6)) |>
         visNetwork::visInteraction(dragNodes = FALSE, hover = TRUE, zoomView = FALSE,
@@ -459,7 +462,7 @@ app_server <- function(poll_ms) {
         htmltools::h5(paste0("\u8449\u5b50 ", lid, if (lf$kill) "\uff08kill leaf\uff09", "\uff1a", leaf_state_label[[st]])),
         htmltools::p(htmltools::strong("\u6aa2\u5b9a\uff1a"), lf$test),
         htmltools::p(htmltools::strong("\u7522\u51fa\uff1a"), lf$object %||% ""),
-        if (nrow(lg)) kitDesign::kit_table_scroll(kitDesign::kit_static_table(log_display(lg)))
+        if (nrow(lg)) log_dt(lg, search = FALSE, page_length = 0L)
         else htmltools::p(class = "kit-hint", "\u7d00\u9304\u88e1\u6c92\u6709\u63d0\u5230\u9019\u7247\u8449\u5b50\u3002"))
     })
 
@@ -467,7 +470,7 @@ app_server <- function(poll_ms) {
       p <- ok_cur()
       # log.md is appended in time order, so within a day the later line is newer
       lg <- p$log[order(p$log$date, seq_len(nrow(p$log)), decreasing = TRUE), , drop = FALSE]
-      kitDesign::kit_dt(log_display(lg), search = TRUE, page_length = 25L)
+      log_dt(lg, search = TRUE, page_length = 25L)
     })
 
     output$report <- shiny::renderUI({
@@ -558,6 +561,20 @@ project_card <- function(p, nm, changes = NULL) {
 
 js_quote <- function(x) {
   paste0("\"", gsub("([\"\\\\])", "\\\\\\1", x), "\"")
+}
+
+# The log as a table; withdrawn lines stay visible but greyed and struck
+# through, so the record is complete and nobody reads them as current.
+log_dt <- function(lg, search, page_length) {
+  d <- log_display(lg)
+  d$withdrawn <- lg$withdrawn %||% rep(FALSE, nrow(lg))
+  shown <- names(d)[1:6]
+  t <- kitDesign::kit_dt(d, search = search, page_length = page_length,
+    wrap_cols = shown[4:5],
+    options = list(columnDefs = list(list(targets = 6L, visible = FALSE))))
+  DT::formatStyle(t, shown, valueColumns = "withdrawn",
+                  color = DT::styleEqual(TRUE, "#6272a4"),
+                  textDecoration = DT::styleEqual(TRUE, "line-through"))
 }
 
 log_display <- function(lg) {
