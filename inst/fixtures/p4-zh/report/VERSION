@@ -1,0 +1,8 @@
+report v1.0   frozen 2026-12-01   paper: pa-ordinal   mentor 8.1.0
+Fixture: fictional project for treehouse tests. No real data, papers or people.
+R 4.5.3 | psych 2.5.6 | ggplot2 4.0.2 | MASS 7.3.65
+Seeds: cell R 20261115, cell A 20261116, cell B 20261120
+Runs: sim.R kill on 2026-11-15 (cells R, A); sim.R rest on 2026-11-20 (cell B). No other runs.
+Reproduce: Rscript reproduce.R (from report/)
+md5 results/summary.csv e3d259b43c32450f50a0ea6a5ed83cee
+md5 results/diff.csv    d5eb186bc6528885e7dc277b58bb981d

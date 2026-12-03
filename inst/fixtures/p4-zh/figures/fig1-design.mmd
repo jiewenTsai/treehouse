@@ -1,0 +1,12 @@
+graph TD
+  A[Two-factor model, 8 items, loadings .55, factor r .30] --> B[Cut into ordinal items]
+  B --> R[Cell R, replication of the parent - n 500, 5-point symmetric, 50 reps]
+  B --> CA[Cell A, kill leaf - n 100, 4-point skewed, 200 reps]
+  B --> CB[Cell B - n 300, 4-point skewed, 50 reps]
+  R --> M[Same data set to both methods]
+  CA --> M
+  CB --> M
+  M --> P1[Pearson PA]
+  M --> P2[Polychoric PA]
+  P1 --> O[Factors retained against 2 - correct, under, over]
+  P2 --> O

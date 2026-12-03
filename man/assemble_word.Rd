@@ -14,10 +14,14 @@ assemble_word(path, outfile, bin = quarto_bin())
 \item{bin}{Path to quarto.}
 }
 \value{
-A list: the problems Quarto reported (character) and the log.
+A list: the format, the problems Quarto reported (character) and
+  the log.
 }
 \description{
 Copies the project to a temporary folder and renders paper/main.qmd there
-with Quarto, so the project folder is not touched. Uses apaquarto when
-main.qmd asks for it (format apaquarto-docx), plain Word otherwise.
+with Quarto, so the project folder is not touched. The format follows
+main.qmd (see [word_format()]): a Chinese manuscript (`lang: zh-...`) gets
+the layout of the Bulletin of Educational Psychology; otherwise apaquarto
+when main.qmd asks for it, else plain Word. Every figure and table starts
+a new page.
 }

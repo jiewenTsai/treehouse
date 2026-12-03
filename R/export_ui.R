@@ -49,13 +49,17 @@ export_server <- function(input, output, session, cur) {
     safe_markdown(check_sheet(p$path))
   })
 
-  word_bin <- shiny::reactiveVal(NULL)
   word_done <- shiny::reactiveVal(NULL)
   apa_bump <- shiny::reactiveVal(0)
-  # found once per session: looking for quarto starts a process per copy
+  # found once per session, outside the reactive graph: looking for quarto
+  # starts a process per copy
+  qcache <- new.env()
   quarto <- function() {
-    if (is.null(word_bin())) { b <- quarto_bin(); word_bin(list(bin = b, version = if (nzchar(b)) quarto_version(b) else "")) }
-    word_bin()
+    if (is.null(qcache$q)) {
+      b <- quarto_bin()
+      qcache$q <- list(bin = b, version = if (nzchar(b)) quarto_version(b) else "")
+    }
+    qcache$q
   }
   bin <- function() quarto()$bin
 
@@ -64,16 +68,18 @@ export_server <- function(input, output, session, cur) {
     b <- bin()
     has_main <- file.exists(file.path(p$path, "paper", "main.qmd"))
     v <- apaquarto_version(p$path)
-    want_apa <- has_main && word_format(file.path(p$path, "paper", "main.qmd")) == "apaquarto-docx"
+    fmt <- if (has_main) word_format(file.path(p$path, "paper", "main.qmd")) else ""
+    want_apa <- identical(fmt, "apaquarto")
     htmltools::tagList(
       htmltools::tags$ul(
         htmltools::tags$li(if (nzchar(b)) paste0("Quarto ", quarto()$version, "\uff1a", b)
                            else htmltools::span(class = "th-warn", "\u26a0\ufe0f \u627e\u4e0d\u5230 Quarto\u3002\u88dd\u4e86 Positron\u3001RStudio \u6216 Quarto \u5c31\u6709\u3002")),
         htmltools::tags$li(if (nzchar(v)) paste0("apaquarto ", v, "\uff08paper/_extensions\uff09")
                            else if (want_apa) htmltools::span(class = "th-warn", "\u26a0\ufe0f main.qmd \u8981\u7528 apaquarto\uff0c\u4f46\u9019\u500b\u5c08\u6848\u9084\u6c92\u6709\u3002")
-                           else "apaquarto\uff1a\u6c92\u6709\uff08main.qmd \u6c92\u7528\u5230\uff0c\u6703\u8f38\u51fa\u4e00\u822c Word\uff09"),
+                           else "apaquarto\uff1a\u9019\u4efd\u7a3f\u5b50\u7528\u4e0d\u5230"),
+        if (has_main) htmltools::tags$li(paste0("\u683c\u5f0f\uff1a", word_format_labels[[fmt]], "\u3002\u6bcf\u500b\u5716\u8868\u5404\u5360\u4e00\u9801\u3002")),
         if (!has_main) htmltools::tags$li(class = "th-warn", "\u26a0\ufe0f \u9084\u6c92\u6709 paper/main.qmd\uff0c\u5f62\u6210\u671f\u7b2c 3 \u6b65\u624d\u6703\u5efa\u3002")),
-      if (!nzchar(v) && nzchar(b) && ok)
+      if (!nzchar(v) && nzchar(b) && ok && !identical(fmt, "bep-zh"))
         shiny::actionButton("apa_add", "\u4e0b\u8f09 apaquarto\uff08\u6700\u65b0\u7248\uff09", class = "btn btn-sm"))
   })
 

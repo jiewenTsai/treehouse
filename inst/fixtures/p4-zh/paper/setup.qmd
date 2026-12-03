@@ -1,0 +1,5 @@
+<!-- setup: introduction. Fixture: fictional project for treehouse tests. No real data, papers or people. -->
+
+# 緒論
+
+編製四點量表的研究者，常用平行分析決定要保留幾個因素。@marshito2020 比較了用 Pearson 相關和用多分相關的平行分析，建議順序類別題目用 Pearson 版本，因為兩者在他們跑的每個條件都一致。不過那些條件都是五個對稱類別、至少 250 人。@linchen2021 也發現四點量表的 Pearson 相關會變小 [@linchen2021, p. 50]。四個偏態類別和較小的樣本不在原研究的範圍內。我們想知道 Pearson 的建議在四個偏態類別、100 或 300 人時是否仍然成立。

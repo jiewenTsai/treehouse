@@ -1,0 +1,11 @@
+<!-- report: results. Fixture: fictional project for treehouse tests. No real data, papers or people. -->
+
+# 研究結果
+
+## 複製原研究
+
+條件 R 中，兩種方法在 50 次重複都保留兩個因素，接近原研究的 .97 與 .98（@tbl-design）。
+
+## 小樣本的差異
+
+100 人時，Pearson 平行分析在 69.5% 的資料保留兩個因素，錯誤都是保留太少（@tbl-outcomes）。多分相關平行分析是 84.5%，多了 15.0 個百分點（95% CI 9.7 至 20.3；@fig-accuracy）。300 人時兩種方法都全部正確。

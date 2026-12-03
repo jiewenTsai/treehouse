@@ -1,7 +1,7 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.4.0, for the
+mentor skills in Claude Code. Version 0.5.0, for the
 file format of mentor 8.1 (WITHDRAW lines from 8.1.2).
 
 treehouse shows every project on one page: its phase, the 21-day countdown
@@ -150,7 +150,39 @@ The same tab assembles `paper/main.qmd` and the files it includes into
 a Word file (`assemble_word()`). It copies the project to a temporary
 folder and renders there with Quarto, so the project folder is not
 changed. Problems that Quarto reports (a missing citation, an image it
-could not read) are listed under the button.
+could not read) are listed under the button. Every figure and table
+starts a new page.
+
+The format follows `main.qmd` (`word_format()`):
+
+| `main.qmd` | Format |
+|---|---|
+| `lang: zh-TW` (any `zh`) | 教育心理學報中文稿 |
+| `format: apaquarto-docx` | APA 7 with apaquarto; figures and tables after the references |
+| anything else | plain Word |
+
+A Chinese manuscript gets the journal's layout: A4, its margins, 12 pt
+新細明體 and Times New Roman, single spacing, page numbers; title,
+摘要 and 關鍵詞 on the first page and the English title, Abstract and
+Keywords on the last; headings numbered （一）, 1., （1）; figures and
+tables before the references, one per page, number and title above;
+citations such as （林小雨、陳大川，2021） and 林小雨與陳大川（2021）;
+Chinese references first, by stroke count, each followed by its English
+version in [ ]. It needs these fields in `main.qmd`:
+
+```yaml
+title: "中文篇名"
+abstract: "中文摘要"
+keywords: [關鍵詞一, 關鍵詞二]
+title-en: "English title"
+abstract-en: "English abstract"
+keywords-en: [keyword one, keyword two]
+lang: zh-TW
+```
+
+and, in the `.bib` file, the English version of each Chinese reference in
+its `note` field. Details and the source of each rule are in
+`inst/word/README.md`.
 
 - Quarto: treehouse uses `QUARTO_PATH`, the `quarto` on the PATH, or the
   copy that comes with Positron or RStudio, the newest it finds
@@ -159,13 +191,13 @@ could not read) are listed under the button.
   newest apaquarto into `paper/_extensions` (`add_apaquarto()`). The
   paper keeps that version, so every machine renders it the same way. A
   project bound from an existing folder gets a "download apaquarto"
-  button in the tab. If `main.qmd` asks for plain `docx`, apaquarto is
-  not needed.
+  button in the tab. A Chinese manuscript does not need it.
 
 ## Try it
 
 ```r
-# three made-up projects: explore day 6, a NARROW decision, the form phase
+# four made-up projects: explore day 6, a NARROW decision, the form phase,
+# and the same form-phase paper in Chinese
 source("dev/demo.R")
 ```
 

@@ -1,0 +1,5 @@
+<!-- so-what: discussion. Fixture: fictional project for treehouse tests. No real data, papers or people. -->
+
+# 討論
+
+四個偏態類別、100 人時，Pearson 的建議會失準，而且只往一個方向錯：保留太少的因素 [@linchen2021; @marshito2020]。300 人時兩種方法一致，原研究的建議在那裡仍然成立。本研究只用一種負荷量和一種因素結構，其他設定可能改變兩種方法開始一致的樣本數。
