@@ -114,7 +114,8 @@ check_sheet <- function(path, today = Sys.Date()) {
     numbers = numbers_section(path, ms),
     md5 = md5_section(path),
     reproduce = reproduce_line(path),
-    checks = if (file.exists(file.path(path, "report", "CHECKS.md"))) "`report/CHECKS.md`" else "\uff08\u6c92\u6709 report/CHECKS.md\uff09",
+    checks = if (file.exists(file.path(report_root(path), "CHECKS.md")))
+      paste0("`", sub(".*/(report/.*)$", "\\1", file.path(report_root(path), "CHECKS.md")), "`") else "\uff08\u6c92\u6709 report/CHECKS.md\uff09",
     citations = citations_section(path, ms),
     timeline = timeline_section(path),
     verbs = verbs_section(ms),
@@ -131,24 +132,31 @@ fill_template <- function(name, values) {
 }
 
 report_version_line <- function(path) {
-  f <- file.path(path, "report", "VERSION")
+  f <- file.path(report_root(path), "VERSION")
   if (!file.exists(f)) return("\uff08\u6c92\u6709 report/VERSION\uff09")
   l <- read_lines_utf8(f)
   l <- l[nzchar(trimws(l))]
   if (length(l)) trimws(l[1]) else ""
 }
 
+# Frozen when VERSION says so, or when the last FREEZE or REOPEN line about
+# the report in log.md is a FREEZE (mentor records the freeze in the log).
 report_frozen <- function(path) {
   v <- report_version_line(path)
-  grepl("frozen", v, ignore.case = TRUE) && !grepl("not frozen", v, ignore.case = TRUE)
+  if (grepl("frozen", v, ignore.case = TRUE) && !grepl("not frozen", v, ignore.case = TRUE))
+    return(TRUE)
+  f <- file.path(path, "log.md")
+  if (!file.exists(f)) return(FALSE)
+  l <- grep("\\|\\s*(FREEZE|REOPEN)\\s*\\|\\s*report\\b", read_lines_utf8(f), value = TRUE)
+  length(l) > 0 && grepl("\\|\\s*FREEZE\\s*\\|", l[length(l)])
 }
 
 reproduce_line <- function(path) {
-  f <- file.path(path, "report", "VERSION")
+  f <- file.path(report_root(path), "VERSION")
   l <- if (file.exists(f)) read_lines_utf8(f) else character()
   r <- grep("^\\s*(Reproduce|R)\\s*:", l, value = TRUE)
   if (length(r)) return(paste(trimws(r), collapse = "; "))
-  s <- list.files(file.path(path, "report"), pattern = "\\.R$", recursive = TRUE)
+  s <- report_files(path, "\\.R$")
   if (length(s)) paste("R scripts in report/:", paste(s, collapse = ", "))
   else "No run instructions found in report/VERSION."
 }
@@ -263,7 +271,7 @@ paper_numbers <- function(ms) {
 # plan.md, with where each came from. Summary tables come before raw runs.
 report_values <- function(path) {
   rd <- file.path(path, "report")
-  f <- if (dir.exists(rd)) list.files(rd, recursive = TRUE) else character()
+  f <- report_files(path)
   raw <- grepl("raw|reps|estimates", f, ignore.case = TRUE)
   f <- c(f[!raw], f[raw])
   out <- list()
@@ -331,13 +339,13 @@ numbers_section <- function(path, ms) {
 }
 
 md5_section <- function(path) {
-  f <- file.path(path, "report", "VERSION")
+  f <- file.path(report_root(path), "VERSION")
   l <- if (file.exists(f)) read_lines_utf8(f) else character()
   m <- regmatches(l, regexec("^\\s*md5\\s+(\\S+)\\s+([0-9a-fA-F]{32})\\s*$", l))
   m <- m[lengths(m) == 3]
   if (!length(m)) return("report/VERSION \u6c92\u6709\u8a18 md5\uff0c\u7121\u6cd5\u78ba\u8a8d\u51cd\u7d50\u5f8c\u6a94\u6848\u6c92\u88ab\u6539\u904e\u3002")
   rows <- vapply(m, function(x) {
-    p <- file.path(path, "report", x[2])
+    p <- file.path(report_root(path), x[2])
     now <- if (file.exists(p)) unname(tools::md5sum(p)) else NA
     ok <- !is.na(now) && tolower(now) == tolower(x[3])
     sprintf("- %s `report/%s` %s", if (ok) "\u2705" else "\u274c", x[2],

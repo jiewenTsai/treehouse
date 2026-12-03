@@ -129,13 +129,49 @@ paper_tables <- function(path) {
   out
 }
 
-#' Result tables of the report: small CSV files under report/
+#' The folder that holds the current report version
+#'
+#' mentor keeps the current version at the top of report/ and moves older
+#' ones into report/old/. A project may instead keep each version in its own
+#' folder (report/v0.3/ with its VERSION): then the newest such folder wins,
+#' unless report/VERSION itself names a newer one.
+#' @param path Project folder.
+#' @return The folder, as a path.
+#' @keywords internal
+report_root <- function(path) {
+  d <- file.path(path, "report")
+  if (!dir.exists(d)) return(d)
+  subs <- list.dirs(d, recursive = FALSE, full.names = FALSE)
+  vs <- subs[grepl("^v?[0-9]+(\\.[0-9]+)*$", subs) & file.exists(file.path(d, subs, "VERSION"))]
+  if (!length(vs)) return(d)
+  num <- function(x) numeric_version(sub("^v", "", x))
+  best <- vs[order(num(vs), decreasing = TRUE)][1]
+  top <- if (file.exists(file.path(d, "VERSION"))) read_lines_utf8(file.path(d, "VERSION")) else character()
+  top <- sub("^\\s*v?([0-9]+(\\.[0-9]+)*).*$", "\\1", top[nzchar(trimws(top))][1] %||% "")
+  if (grepl("^[0-9]+(\\.[0-9]+)*$", top) && numeric_version(top) >= num(best)) return(d)
+  file.path(d, best)
+}
+
+# files of the current report version, relative to report/; other versions
+# (version folders, old/) are left out
+report_files <- function(path, pattern = NULL) {
+  d <- file.path(path, "report")
+  root <- report_root(path)
+  if (!dir.exists(root)) return(character())
+  f <- list.files(root, pattern, recursive = TRUE)
+  if (identical(root, d)) f <- f[!grepl("^(v?[0-9]+(\\.[0-9]+)*|old|archive)/", f)]
+  else f <- file.path(basename(root), f)
+  f
+}
+
+#' Result tables of the report: small CSV files of the current version
+#' @return Paths relative to report/.
 #' @keywords internal
 report_tables <- function(path, max_rows = 200) {
   d <- file.path(path, "report")
-  if (!dir.exists(d)) return(character())
-  f <- list.files(d, "\\.csv$", recursive = TRUE)
-  f <- f[!grepl("^(estimates|data)/|/raw|^raw|_reps\\.csv$", f)]
+  f <- report_files(path, "\\.csv$")
+  if (!length(f)) return(character())
+  f <- f[!grepl("(^|/)(estimates|data)/|raw|_reps\\.csv$", f)]
   keep <- vapply(f, function(x) {
     n <- tryCatch(length(read_lines_utf8(file.path(d, x))), error = function(e) Inf)
     n - 1 <= max_rows

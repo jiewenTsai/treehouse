@@ -32,6 +32,13 @@ test_that("the command line keeps Claude inside the folder", {
   expect_true("WebSearch" %in% chat_allowed(utils::modifyList(cfg, list(web = TRUE))))
   expect_false("--model" %in% a)
   expect_equal(denial_rule("Bash", list(command = "ls -la")), "Bash(ls -la)")
+  # one rule per part: Claude Code checks a chained command part by part
+  expect_equal(denial_rule("Bash", list(command = "cd /p && Rscript R/a.R 2>&1 | tail -80")),
+               c("Bash(cd /p)", "Bash(Rscript R/a.R)", "Bash(tail -80)"))
+  expect_true(is_run_rule(c("Bash(cd /p)", "Bash(Rscript R/a.R)")))
+  expect_false(is_run_rule("Bash(rm -rf x)"))
+  expect_false("Bash(Rscript:*)" %in% chat_allowed(cfg))
+  expect_true("Bash(Rscript:*)" %in% chat_allowed(utils::modifyList(cfg, list(run_r = TRUE))))
   expect_equal(denial_rule("WebFetch", list(url = "https://a.org/x")), "WebFetch(domain:a.org)")
 })
 
@@ -195,4 +202,40 @@ test_that("the panel may start subagents, and the adversarial report is shown an
   writeLines("Body text.", file.path(d, "paper", "main.md"))
   writeLines("| R1 | 1 | Reader | LOST |", file.path(d, "paper", "adversarial-report.md"))
   expect_false(grepl("LOST", paste(manuscript_text(d), collapse = " ")))
+})
+
+test_that("allow buttons show under the latest turn only", {
+  meta <- list(status = "done", denials = list(list(what = "Rscript a.R", rule = list("Bash(Rscript a.R)"))))
+  now <- as.character(turn_footer(meta, "0002", latest = TRUE))
+  old <- as.character(turn_footer(meta, "0001", latest = FALSE))
+  expect_true(grepl("chat_allow", now, fixed = TRUE))
+  expect_false(grepl("chat_allow", old, fixed = TRUE))
+  expect_true(grepl("Rscript a.R", old, fixed = TRUE))
+})
+
+test_that("the chat process finds a bundled quarto on PATH", {
+  d <- tempfile(); dir.create(d)
+  q <- file.path(d, if (.Platform$OS.type == "windows") "quarto.exe" else "quarto")
+  file.create(q)
+  e <- chat_env(quarto = q)
+  first <- strsplit(e[["PATH"]], .Platform$path.sep, fixed = TRUE)[[1]][1]
+  expect_equal(first, normalizePath(d, mustWork = FALSE))
+  expect_false("CLAUDECODE" %in% names(chat_env(quarto = "")))
+})
+
+test_that("renders use the pandoc bundled with quarto", {
+  d <- tempfile(); arch <- if (grepl("arm|aarch", R.version$arch)) "aarch64" else "x86_64"
+  dir.create(file.path(d, "bin", "tools", arch), recursive = TRUE)
+  q <- file.path(d, "bin", "quarto"); file.create(q)
+  file.create(file.path(d, "bin", "tools", arch, if (.Platform$OS.type == "windows") "pandoc.exe" else "pandoc"))
+  withr::local_envvar(RSTUDIO_PANDOC = NA)
+  expect_equal(basename(quarto_pandoc_dir(q)), arch)
+  pe <- pandoc_env(q, "/a")
+  expect_equal(pe[["RSTUDIO_PANDOC"]], quarto_pandoc_dir(q))
+  expect_equal(strsplit(pe[["PATH"]], .Platform$path.sep)[[1]], c(quarto_pandoc_dir(q), "/a"))
+  ce <- chat_env(q)
+  expect_equal(ce[["RSTUDIO_PANDOC"]], quarto_pandoc_dir(q))
+  expect_equal(strsplit(ce[["PATH"]], .Platform$path.sep)[[1]][1], quarto_pandoc_dir(q))
+  withr::local_envvar(RSTUDIO_PANDOC = "/mine")
+  expect_named(pandoc_env(q, "/a"), "PATH")
 })

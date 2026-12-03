@@ -137,9 +137,10 @@ chat_server <- function(input, output, session, cur) {
         htmltools::tags$summary("Claude \u80fd\u505a\u4ec0\u9ebc\u3001\u5c0d\u8a71\u8a2d\u5b9a"),
         htmltools::div(htmltools::tags$b("Claude \u53ef\u4ee5\uff1a"),
           "\u8b80\u548c\u6539\u9019\u500b\u8cc7\u6599\u593e\u88e1\u7684\u6a94\u3001\u7528 skill\u3001\u958b\u5b50\u4ee3\u7406\uff08\u6b0a\u9650\u4e00\u6a23\uff09\u3001\u5728\u8cc7\u6599\u593e\u88e1\u8dd1\u53ea\u8b80\u7684\u6307\u4ee4\uff08ls\u3001find\u3001cat\uff09",
+          if (c$run_r) "\u3001\u57f7\u884c R \u548c quarto",
           if (c$web) "\u3001\u4e0a\u7db2\u641c\u5c0b", "\u3002"),
         htmltools::div(htmltools::tags$b("\u8981\u4f60\u5141\u8a31\uff1a"),
-          "\u57f7\u884c\u6307\u4ee4", if (!c$web) "\u3001\u4e0a\u7db2",
+          "\u57f7\u884c\u6307\u4ee4", if (!c$run_r) "\uff08\u5305\u62ec R\uff09", if (!c$web) "\u3001\u4e0a\u7db2",
           "\u3002\u88ab\u64cb\u4e0b\u6642\u6703\u5217\u51fa\u4f86\uff0c\u53ef\u4ee5\u300c\u5141\u8a31\u4e00\u6b21\u518d\u8a66\u300d\u3002"),
         htmltools::div(htmltools::tags$b("\u4e0d\u80fd\uff1a"),
           "\u78b0\u9019\u500b\u8cc7\u6599\u593e\u4ee5\u5916\u7684\u6a94\u3001\u7528\u9023\u63a5\u5668\uff08Gmail\u3001\u884c\u4e8b\u66c6\u3001Notion \u90fd\u95dc\u6389\uff09\u3002"),
@@ -221,7 +222,8 @@ chat_server <- function(input, output, session, cur) {
     htmltools::tagList(
       if (length(done) > length(shown)) htmltools::p(class = "kit-hint",
         sprintf("\u53ea\u986f\u793a\u6700\u8fd1 %d \u8f2a\u3002", length(shown))),
-      lapply(shown, function(t) turn_ui(s$path, s$dir, t)))
+      lapply(shown, function(t) turn_ui(s$path, s$dir, t,
+        latest = !s$running && identical(t, s$turns[length(s$turns)]))))
   })
 
   output$chat_live <- shiny::renderUI({
@@ -270,9 +272,16 @@ chat_server <- function(input, output, session, cur) {
     meta <- read_json_file(turn_files(s$dir, a$turn)$meta)
     d <- meta$denials[[as.integer(a$i)]]
     if (is.null(d)) return()
+    if (!identical(a$turn, s$turns[length(s$turns)]))
+      return(notify("\u9019\u662f\u820a\u7684\u4e00\u8f2a\uff0c\u53ea\u80fd\u5141\u8a31\u6700\u65b0\u4e00\u8f2a\u88ab\u64cb\u4e0b\u7684\u52d5\u4f5c\u3002", "warning"))
+    if (isTRUE(a$always_r)) {
+      set_chat_config(run_r = TRUE)
+      cfg_version(cfg_version() + 1)
+      notify("\u5df2\u6253\u958b\u300c\u5141\u8a31\u57f7\u884c R \u548c quarto\u300d\uff0c\u53ef\u4ee5\u5728\u5c0d\u8a71\u8a2d\u5b9a\u88e1\u95dc\u6389\u3002")
+    }
     send(paste0("\u525b\u624d\u88ab\u64cb\u4e0b\u7684\u300c", d$what,
                 "\u300d\u9019\u4e00\u6b21\u5141\u8a31\u4e86\u3002\u8acb\u63a5\u8457\u505a\u525b\u624d\u7684\u4e8b\u3002"),
-         extra = d$rule)
+         extra = unlist(d$rule))
   })
 
   shiny::observeEvent(input$chat_stop, {
@@ -302,6 +311,7 @@ chat_server <- function(input, output, session, cur) {
       shiny::selectInput("cfg_effort", "\u601d\u8003\u529b\u9053\uff08effort\uff09", width = "320px",
         choices = stats::setNames(chat_efforts, c("\u9810\u8a2d", chat_efforts[-1])), selected = c$effort, selectize = FALSE),
       shiny::numericInput("cfg_budget", "\u6bcf\u4e00\u8f2a\u6700\u591a\u82b1\u591a\u5c11\u7f8e\u5143", c$budget_usd, min = 0, step = 0.5, width = "320px"),
+      shiny::checkboxInput("cfg_run_r", "\u5141\u8a31\u57f7\u884c R \u548c quarto\uff08Rscript\u3001quarto render\uff09\uff0c\u4e0d\u7528\u6bcf\u6b21\u554f", c$run_r),
       shiny::checkboxInput("cfg_web", "\u5141\u8a31\u4e0a\u7db2\u641c\u5c0b\u548c\u8b80\u7db2\u9801\uff0c\u4e0d\u7528\u6bcf\u6b21\u554f", c$web),
       shiny::textInput("cfg_claude", "claude \u7a0b\u5f0f\u7684\u8def\u5f91\uff08\u7a7a\u767d\uff1d\u81ea\u5df1\u627e\uff09", c$claude, width = "100%"),
       kitDesign::kit_button("cfg_save", "\u5132\u5b58\u8a2d\u5b9a"))
@@ -317,7 +327,7 @@ chat_server <- function(input, output, session, cur) {
                       model = trimws(input$cfg_model %||% ""),
                       effort = input$cfg_effort %||% "",
                       budget_usd = as.numeric(input$cfg_budget %||% 3),
-                      web = isTRUE(input$cfg_web), claude = trimws(input$cfg_claude %||% ""))
+                      web = isTRUE(input$cfg_web), run_r = isTRUE(input$cfg_run_r), claude = trimws(input$cfg_claude %||% ""))
       "ok"
     }, error = function(e) conditionMessage(e))
     if (!identical(res, "ok")) return(notify(res, "error"))

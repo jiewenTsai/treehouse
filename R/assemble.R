@@ -35,20 +35,25 @@ assemble_word <- function(path, outfile, bin = quarto_bin(), floats = NULL,
   dir.create(stage)
   for (f in export_files(path, "review")) {
     dir.create(dirname(file.path(stage, f)), recursive = TRUE, showWarnings = FALSE)
-    file.copy(file.path(path, f), file.path(stage, f))
+    file.copy(file.path(path, f), file.path(stage, f), copy.date = TRUE)
   }
   meta <- file.path(stage, "treehouse-word.yml")
   writeLines(word_metadata(fmt), meta, useBytes = TRUE)
   to <- switch(fmt, apaquarto = "apaquarto-docx", "docx")
 
   wd <- file.path(stage, "paper")
-  old <- list.files(stage, "\\.docx$", recursive = TRUE)
+  # an older main.docx may sit in the copy, so look for files the render wrote
+  before <- Sys.time()
   r <- tryCatch(processx::run(bin, c("render", main_file, "--to", to, "--metadata-file", meta,
                                                  "-M", paste0("floatsintext:", tolower(floats == "text"))),
-                              wd = wd, timeout = 600, error_on_status = FALSE),
+                              wd = wd, env = c("current", pandoc_env(bin)),
+                              timeout = 600, error_on_status = FALSE),
                 error = function(e) list(status = -1, stdout = "", stderr = conditionMessage(e)))
   log <- strip_ansi(paste(r$stdout, r$stderr, sep = "\n"))
-  docx <- setdiff(list.files(stage, "\\.docx$", recursive = TRUE), old)
+  docx <- list.files(stage, "\\.docx$", recursive = TRUE)
+  docx <- docx[!grepl("(^|/)_extensions/", docx) & file.mtime(file.path(stage, docx)) >= before]
+  want <- file.path("paper", sub("\\.qmd$", ".docx", main_file))
+  if (want %in% docx) docx <- want
   if (r$status != 0 || !length(docx)) {
     tail <- utils::tail(strsplit(log, "\n")[[1]], 15)
     stop("Quarto \u6c92\u6709\u7522\u751f Word\uff1a\n", paste(tail, collapse = "\n"), call. = FALSE)

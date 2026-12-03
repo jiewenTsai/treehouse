@@ -81,3 +81,13 @@ test_that("packages hold the right files and leave the project alone", {
   after <- tools::md5sum(list.files(p, recursive = TRUE, all.files = TRUE, full.names = TRUE))
   expect_equal(after, before)
 })
+
+test_that("a FREEZE line in log.md counts as frozen", {
+  d <- tempfile(); dir.create(file.path(d, "report"), recursive = TRUE)
+  writeLines("v1 2026-01-01 first run", file.path(d, "report", "VERSION"))
+  expect_false(report_frozen(d))
+  writeLines(c("2026-01-01 | FREEZE | report | v1 frozen | gate | mentor"), file.path(d, "log.md"))
+  expect_true(report_frozen(d))
+  cat("2026-01-02 | REOPEN | report | new leaf | author | mentor\n", file = file.path(d, "log.md"), append = TRUE)
+  expect_false(report_frozen(d))
+})

@@ -64,6 +64,13 @@ test_that("a project renders to Word with apaquarto and is left alone", {
 
   after <- tools::md5sum(list.files(p, recursive = TRUE, all.files = TRUE, full.names = TRUE))
   expect_equal(after, before)
+
+  # an older main.docx in the project (Claude rendered one) is not in the way
+  file.copy(out, file.path(p, "paper", "main.docx"))
+  Sys.setFileTime(file.path(p, "paper", "main.docx"), Sys.time() - 3600)
+  out2 <- tempfile(fileext = ".docx")
+  expect_no_error(assemble_word(p, out2, bin))
+  expect_true(file.size(out2) > 10000)
 })
 
 test_that("a new project gets apaquarto when asked", {

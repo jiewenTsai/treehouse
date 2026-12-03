@@ -122,3 +122,23 @@ test_that("chat: a missing login is recognised", {
   expect_true(needs_login(c(NA, "Not logged in")))
   expect_false(needs_login("All good"))
 })
+
+test_that("the report tab reads the newest report version", {
+  d <- tempfile(); dir.create(file.path(d, "report", "v0.3"), recursive = TRUE)
+  dir.create(file.path(d, "report", "v0.2"))
+  writeLines("v0.1 first run", file.path(d, "report", "VERSION"))
+  writeLines("a\n1", file.path(d, "report", "old.csv"))
+  writeLines("v0.2 x", file.path(d, "report", "v0.2", "VERSION"))
+  writeLines("v0.3 x", file.path(d, "report", "v0.3", "VERSION"))
+  writeLines("a\n2", file.path(d, "report", "v0.3", "new.csv"))
+  expect_equal(basename(report_root(d)), "v0.3")
+  expect_equal(report_tables(d), "v0.3/new.csv")
+  expect_equal(report_version_line(d), "v0.3 x")
+  # mentor's layout: current at the top, older ones in old/
+  e <- tempfile(); dir.create(file.path(e, "report", "old", "v0.1"), recursive = TRUE)
+  writeLines("v0.2 now", file.path(e, "report", "VERSION"))
+  writeLines("a\n1", file.path(e, "report", "now.csv"))
+  writeLines("a\n0", file.path(e, "report", "old", "v0.1", "was.csv"))
+  expect_equal(report_root(e), file.path(e, "report"))
+  expect_equal(report_tables(e), "now.csv")
+})

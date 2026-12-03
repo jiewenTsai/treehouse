@@ -87,3 +87,29 @@ add_apaquarto <- function(path, bin = quarto_bin()) {
   list(ok = FALSE, version = "",
        message = paste0("apaquarto \u6c92\u6709\u4e0b\u8f09\u6210\u529f\uff08\u53ef\u80fd\u6c92\u6709\u7db2\u8def\uff09\uff1a", paste(err, collapse = " ")))
 }
+
+# The folder of the pandoc that ships with quarto (bin/tools/<arch>/ on macOS
+# and Linux, bin/tools/ on Windows), or "". R code run during a render finds
+# pandoc through RSTUDIO_PANDOC first, so pointing it here keeps a broken
+# pandoc elsewhere on PATH from stopping the render.
+quarto_pandoc_dir <- function(quarto = quarto_bin()) {
+  if (!length(quarto) || !nzchar(quarto %||% "") || !file.exists(quarto)) return("")
+  exe <- if (.Platform$OS.type == "windows") "pandoc.exe" else "pandoc"
+  tools <- file.path(dirname(quarto), "tools")
+  arch <- if (grepl("arm|aarch", R.version$arch)) "aarch64" else "x86_64"
+  cand <- file.path(c(file.path(tools, arch), tools, list.dirs(tools, recursive = FALSE)), exe)
+  cand <- cand[file.exists(cand)]
+  if (length(cand)) normalizePath(dirname(cand[1]), mustWork = FALSE) else ""
+}
+
+# Environment for a process that may render: quarto's pandoc first on PATH
+# (rmarkdown tries every pandoc it finds, so a broken one later on PATH is
+# never reached), and RSTUDIO_PANDOC pointing to it unless the user set it.
+pandoc_env <- function(quarto = quarto_bin(), path = Sys.getenv("PATH")) {
+  d <- quarto_pandoc_dir(quarto)
+  if (!nzchar(d)) return(character())
+  old <- strsplit(path, .Platform$path.sep, fixed = TRUE)[[1]]
+  out <- c(PATH = paste(c(d, setdiff(old, d)), collapse = .Platform$path.sep))
+  if (!nzchar(Sys.getenv("RSTUDIO_PANDOC"))) out <- c(out, RSTUDIO_PANDOC = d)
+  out
+}

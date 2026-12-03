@@ -20,6 +20,7 @@ chat_defaults <- list(
   model = "",             # "" = Claude Code's default
   effort = "",            # "" = Claude Code's default; low ... max
   web = FALSE,            # allow WebSearch and WebFetch without asking
+  run_r = FALSE,          # allow Rscript and quarto without asking
   budget_usd = 3,         # stop a turn that costs more than this
   mentor_plugin = "",     # a mentor plugin folder (has .claude-plugin/)
   skills_dir = "~/.claude/skills"  # personal skills to pass along
@@ -31,7 +32,7 @@ chat_config_path <- function() file.path(th_home(), "config.yaml")
 #'
 #' Read from `~/.treehouse/config.yaml`. `set_chat_config()` changes some of
 #' them and keeps the rest.
-#' @param ... Settings to change: `claude`, `model`, `effort`, `web`, `budget_usd`,
+#' @param ... Settings to change: `claude`, `model`, `effort`, `web`, `run_r`, `budget_usd`,
 #'   `mentor_plugin`, `skills_dir`.
 #' @return The settings, as a list.
 #' @export
@@ -43,6 +44,7 @@ chat_config <- function() {
   cfg <- chat_defaults
   for (k in intersect(names(x), names(cfg))) if (!is.null(x[[k]])) cfg[[k]] <- x[[k]]
   cfg$web <- isTRUE(as.logical(cfg$web))
+  cfg$run_r <- isTRUE(as.logical(cfg$run_r))
   cfg$budget_usd <- suppressWarnings(as.numeric(cfg$budget_usd))
   if (!length(cfg$budget_usd) || is.na(cfg$budget_usd)) cfg$budget_usd <- chat_defaults$budget_usd
   for (k in c("claude", "model", "effort", "mentor_plugin", "skills_dir"))
@@ -92,15 +94,26 @@ chat_safe_tools <- c("Read", "Edit", "Write", "Glob", "Grep", "Skill", "Agent")
 # offered to Claude but refused unless allowed, so a refusal is reported
 chat_ask_tools <- c("Bash", "WebSearch", "WebFetch")
 
+# running R and rendering, when the user turned that on
+chat_run_rules <- c("Bash(Rscript:*)", "Bash(quarto:*)")
+
 chat_allowed <- function(cfg, extra = character()) {
-  unique(c(chat_safe_tools, if (isTRUE(cfg$web)) c("WebSearch", "WebFetch"), extra))
+  unique(c(chat_safe_tools, if (isTRUE(cfg$web)) c("WebSearch", "WebFetch"),
+           if (isTRUE(cfg$run_r)) chat_run_rules, extra))
 }
 
 chat_system_note <- paste(
   "You are running inside treehouse, a local dashboard, in the project folder.",
   "You can read and edit files in this folder, use skills and start subagents.",
   "Running commands and using the internet are refused unless the user allows them;",
-  "when you need one, try it once: the user sees the refusal and can allow it once.",
+  "when you need one, try it once. The refusal message you get is not the end: treehouse",
+  "shows the user a button under your reply to allow that exact call, and pressing it",
+  "sends you a message to try again with it allowed. So after a refusal, say in one line",
+  "what you tried and why, then end your turn; do not ask the user to change settings.",
+  "In shell commands do not redirect output into files (> file): such a command is",
+  "always refused. Let the script write its own files.",
+  "A spending cap, if you see one, is for this turn only; the next message starts afresh,",
+  "so when a turn's budget runs low, stop at a clean point and say what is left.",
   "There are no connectors (mail, calendar, Notion). Reply in the user's language.")
 
 # A plugin folder holding copies of the user's personal skills, since
@@ -157,10 +170,19 @@ chat_args <- function(cfg, session_id = NULL, extra = character(),
     if (!is.null(session_id) && nzchar(session_id)) c("--resume", session_id))
 }
 
-# The rule that allows one refused call again
+# a refused call that runs R or quarto, which the settings can allow for good
+is_run_rule <- function(rule) any(grepl("^Bash\\((Rscript|R|quarto)( |\\))", unlist(rule)))
+
+# The rules that allow one refused call again. Claude Code checks each part
+# of a chained or piped command on its own, so a rule for the whole line never
+# matches; one rule per part does (read-only parts like tail pass anyway).
 denial_rule <- function(tool, input) {
-  if (identical(tool, "Bash") && !is.null(input$command))
-    return(paste0("Bash(", input$command, ")"))
+  if (identical(tool, "Bash") && !is.null(input$command)) {
+    parts <- strsplit(input$command, "\\s*(&&|\\|\\||;|\\|)\\s*")[[1]]
+    parts <- trimws(gsub("\\s*2>(&1|/dev/null)", "", parts))
+    parts <- unique(parts[nzchar(parts)])
+    return(paste0("Bash(", parts, ")"))
+  }
   if (identical(tool, "WebFetch") && !is.null(input$url)) {
     host <- sub("^https?://([^/:]+).*$", "\\1", input$url)
     return(paste0("WebFetch(domain:", host, ")"))
@@ -230,10 +252,18 @@ chat_running <- function(dir) {
 }
 
 # The environment for claude: drop the variables that make it think it runs
-# inside another Claude Code session.
-chat_env <- function() {
+# inside another Claude Code session, and put quarto on PATH, since the copy
+# bundled with RStudio or Positron is not there and Claude runs `quarto`.
+chat_env <- function(quarto = quarto_bin()) {
   e <- Sys.getenv()
   e <- e[!names(e) %in% c("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT")]
+  if (length(quarto) && nzchar(quarto %||% "") && file.exists(quarto)) {
+    dir <- normalizePath(dirname(quarto), mustWork = FALSE)
+    old <- strsplit(e[["PATH"]] %||% "", .Platform$path.sep, fixed = TRUE)[[1]]
+    if (!dir %in% old) e[["PATH"]] <- paste(c(dir, old), collapse = .Platform$path.sep)
+  }
+  pe <- pandoc_env(quarto, e[["PATH"]] %||% "")
+  for (k in names(pe)) e[[k]] <- pe[[k]]
   c(stats::setNames(as.character(e), names(e)), LANG = if (nzchar(Sys.getenv("LANG"))) Sys.getenv("LANG") else "en_US.UTF-8")
 }
 
@@ -588,7 +618,7 @@ fmt_usd <- function(x) if (is.null(x) || is.na(x)) "" else sprintf("US$%.2f", x)
 status_label <- c(running = "\u9032\u884c\u4e2d", done = "\u5b8c\u6210", error = "\u51fa\u932f",
                   cancelled = "\u5df2\u505c\u6b62", interrupted = "\u4e2d\u65b7\uff08app \u91cd\u958b\u904e\uff09")
 
-turn_ui <- function(path, dir, turn) {
+turn_ui <- function(path, dir, turn, latest = TRUE) {
   f <- turn_files(dir, turn)
   meta <- read_json_file(f$meta)
   ev <- parse_stream(f$out)
@@ -607,7 +637,7 @@ turn_ui <- function(path, dir, turn) {
     else { flush(); body[[length(body) + 1]] <- htmltools::div(class = "th-chat-claude", safe_markdown(e$text)) }
   }
   flush()
-  foot <- turn_footer(meta, turn)
+  foot <- turn_footer(meta, turn, latest)
   htmltools::div(class = paste("th-turn", if (running) "th-turn-running"),
     htmltools::div(class = "th-chat-user",
       htmltools::span(class = "th-chat-when", meta$started %||% ""),
@@ -633,7 +663,8 @@ login_hint_ui <- function() {
       "\u6253\u958b\u7d42\u7aef\u6a5f\u767b\u5165"))
 }
 
-turn_footer <- function(meta, turn) {
+# Allow buttons sit under the latest turn only: an older refusal is stale.
+turn_footer <- function(meta, turn, latest = TRUE) {
   if (identical(meta$status, "running")) return(NULL)
   st <- meta$status %||% "done"
   line <- paste(c(status_label[[st]] %||% st,
@@ -654,10 +685,15 @@ turn_footer <- function(meta, turn) {
       htmltools::strong("\u88ab\u64cb\u4e0b\u7684\u52d5\u4f5c"),
       lapply(seq_along(den), function(i) htmltools::div(
         htmltools::code(den[[i]]$what),
-        htmltools::tags$button(type = "button", class = "btn btn-sm btn-outline-warning th-allow",
+        if (latest) htmltools::tags$button(type = "button", class = "btn btn-sm btn-outline-warning th-allow",
           onclick = sprintf("Shiny.setInputValue('chat_allow', {turn: %s, i: %d, n: Math.random()}, {priority: 'event'})",
                             js_quote(turn), i),
-          "\u5141\u8a31\u4e00\u6b21\u518d\u8a66")))),
+          "\u5141\u8a31\u4e00\u6b21\u518d\u8a66"),
+        if (latest && is_run_rule(den[[i]]$rule)) htmltools::tags$button(type = "button",
+          class = "btn btn-sm btn-outline-warning th-allow",
+          onclick = sprintf("Shiny.setInputValue('chat_allow', {turn: %s, i: %d, always_r: true, n: Math.random()}, {priority: 'event'})",
+                            js_quote(turn), i),
+          "\u4ee5\u5f8c\u90fd\u5141\u8a31\u57f7\u884c R")))),
     if (!is.null(prog)) htmltools::div(class = "th-chat-progress",
       htmltools::strong("\u5c08\u6848\u7684\u8b8a\u5316"),
       htmltools::tags$ul(

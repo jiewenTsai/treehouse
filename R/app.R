@@ -541,7 +541,10 @@ app_server <- function(poll_ms) {
       files <- list.files(file.path(p$path, "report"), recursive = TRUE)
       ptab <- paper_tables(p$path)
       rtab <- report_tables(p$path)
-      mdf <- file.path(p$path, "report", c("derived.md", "CHECKS.md"))
+      root <- report_root(p$path)
+      rel <- sub(paste0("^", normalizePath(file.path(p$path, "report"), mustWork = FALSE), "/?"), "",
+                 normalizePath(root, mustWork = FALSE))
+      mdf <- file.path(root, c("derived.md", "CHECKS.md"))
       mdf <- mdf[file.exists(mdf)]
       htmltools::tagList(
         htmltools::h4("\u5716"),
@@ -556,10 +559,11 @@ app_server <- function(poll_ms) {
           htmltools::h5(if (nzchar(t$caption)) t$caption else t$file),
           safe_markdown(t$md))),
         htmltools::h4("\u5831\u544a"),
+        if (nzchar(rel)) htmltools::p(class = "kit-hint", "\u986f\u793a\u6700\u65b0\u7684\u7248\u672c\uff1a", htmltools::code(paste0("report/", rel, "/"))),
         if (!length(mdf) && !length(rtab)) htmltools::p(class = "kit-hint", "report/ \u88e1\u9084\u6c92\u6709\u5831\u544a\u3002"),
         kitDesign::kit_details_row(
           lapply(seq_along(mdf), function(i) kitDesign::kit_detail(
-            paste0("report/", basename(mdf[i])),
+            paste0("report/", if (nzchar(rel)) paste0(rel, "/"), basename(mdf[i])),
             htmltools::div(class = "th-md", safe_markdown(paste(read_lines_utf8(mdf[i]), collapse = "\n"))),
             open = i == 1)),
           lapply(rtab, function(f) kitDesign::kit_detail(paste0("report/", f),
