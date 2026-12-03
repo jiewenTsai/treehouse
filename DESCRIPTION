@@ -1,6 +1,6 @@
 Package: treehouse
 Title: Local Dashboard for Mentor Paper Projects
-Version: 0.14.0
+Version: 0.15.0
 Authors@R: person("treehouse", "authors", role = c("aut", "cre"),
     email = "maintainer@example.com")
 Description: A local Shiny app that reads the project files kept by the

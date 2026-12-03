@@ -103,7 +103,7 @@ files_signature <- function(paths) {
   f <- unlist(lapply(paths, function(p) {
     c(file.path(p, c("plan.md", "log.md", "tests.md", "status.yaml",
                      "reviewer-notes.md")),
-      list.files(file.path(p, c("report", "paper", "figures")),
+      list.files(file.path(p, c("report", "paper", "figures", "source", "reviews")),
                  recursive = TRUE, full.names = TRUE))
   }))
   # raw replicate output can be thousands of files and is never shown

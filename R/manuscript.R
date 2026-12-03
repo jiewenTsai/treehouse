@@ -239,5 +239,6 @@ manuscript_css <- "
 .th-csv { overflow-x: auto; }
 .th-md h1 { font-size: 1.15rem; } .th-md h2 { font-size: 1.05rem; } .th-md h3, .th-md h4 { font-size: .95rem; }
 .th-return { margin: 10px 0 16px 0; padding: 10px 14px; border: 1.5px dashed #8be9fd; border-radius: 10px; }
+.th-intake-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px 0; }
 .th-lang-missing { display: flex; align-items: center; gap: 10px; margin: 2px 0 8px 0; }
 "

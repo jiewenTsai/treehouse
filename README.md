@@ -66,6 +66,7 @@ removes it from the list. treehouse never deletes a file.
 | `log.md` | the log, and the lines that name each leaf; lines taken back by a WITHDRAW line are greyed out |
 | `figures/`, `report/figdata/` | figure tracing: data + script for a data figure, an editable source for a diagram |
 | `paper/` | the draft files and their translations, `adversarial-report.md`, `coldread-report.md`, `gates-report.md`, `returned/` |
+| `source/`, `reviews/` | a manuscript from elsewhere; the rounds of review, each with `revision-map.md` and `response.md` once written |
 
 plan.md wins when it and status.yaml disagree; the app lists each
 disagreement on the project page.
@@ -124,8 +125,27 @@ stamp and converts it to markdown beside it with Quarto's pandoc (tracked
 changes kept as marks). **請 Claude 併回稿子** then asks Claude to merge your
 edits into the qmd files; it stops on any edit that changes a claim, a
 number, a citation or the tree. Assemble a new Word file after that. This
-is the one place where treehouse writes into the project folder, and only
-when you hand a file back.
+is one of the places where treehouse writes into the project folder, and
+only when you hand a file in.
+
+## A manuscript from elsewhere, and reviews
+
+On the start tab, **從現有稿子開始** takes a manuscript written outside
+treehouse (PDF, Word, .md or .txt) into `source/`, a Word file with a
+markdown copy beside it. Two buttons follow: **反向工程** asks mentor to
+rebuild the plan and the tree from it (Draft mode: every field marked
+inferred, figures and tables hung on leaves, leaves with no object listed
+as missing verification, the top left to you), and **只改文字** asks for a
+polish in your voice, then Reader and Opponent runs in new contexts and a
+cold read, with no plan.md.
+
+When the reviews come back, put the editor's letter and the reviews under
+**審稿回來了** on the phase 3 tab (or on the start tab, for a manuscript
+from elsewhere). They go to `reviews/round<N>/`: the open round, or a new
+one once the last round has its `revision-map.md`. **整理審查意見** asks
+mentor's Revision mode to map every comment onto the tree and stop; you
+decide each row in `revision-map.md`; **照我的決定改稿、寫回覆信** then runs
+the analyses, changes the text, checks it and writes `response.md`.
 
 ## Running for weeks
 

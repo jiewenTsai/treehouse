@@ -139,6 +139,7 @@ app_ui <- function(request) {
       shiny::tabPanel(project_tabs[["start"]], value = "start",
         shiny::uiOutput("flow_start"),
         shiny::uiOutput("overview"),
+        intake_start_ui(),
         shiny::uiOutput("start_summary")),
       shiny::tabPanel(project_tabs[["p1"]], value = "p1",
         shiny::uiOutput("flow_p1"),
@@ -168,7 +169,9 @@ app_ui <- function(request) {
                            buttonLabel = "\u9078 Word \u6a94\u2026", placeholder = "\u9084\u6c92\u9078"),
           shiny::uiOutput("return_result")),
         htmltools::hr(),
-        export_ui()),
+        export_ui(),
+        htmltools::hr(),
+        intake_review_ui()),
       shiny::tabPanel(project_tabs[["log"]], value = "log",
         htmltools::h4("\u7d00\u9304\uff08log.md\uff09"),
         htmltools::p(class = "kit-hint", "\u65b0\u7684\u5728\u4e0a\u9762\u3002\u53ef\u4ee5\u641c\u5c0b\u3002"),
@@ -672,6 +675,28 @@ app_server <- function(poll_ms) {
         htmltools::tags$button(type = "button", class = "btn btn-sm btn-primary th-step-btn",
           `data-prompt` = merge_prompt(r), title = merge_prompt(r), "\u8acb Claude \u4f75\u56de\u7a3f\u5b50"))
     })
+
+    # files from outside: a manuscript written elsewhere, and reviews
+    intake_v <- shiny::reactiveVal(0)
+    intake_take <- function(up, kind) {
+      p <- cur(); shiny::req(p$state %in% c("ok", "not started"), up)
+      r <- tryCatch(intake_files(p$path, up$datapath, up$name, kind),
+                    error = function(e) structure(conditionMessage(e), class = "th_err"))
+      if (inherits(r, "th_err")) return(notify(unclass(r), "error"))
+      intake_v(intake_v() + 1)
+      notify(paste0("\u5df2\u5b58\u5230 ", attr(r, "dir"), "/\uff1a", paste(r$name, collapse = "\u3001")))
+    }
+    shiny::observeEvent(input$src_files, intake_take(input$src_files, "manuscript"))
+    shiny::observeEvent(input$rev_files, intake_take(input$rev_files, "reviews"))
+    shiny::observeEvent(input$rev_files_start, intake_take(input$rev_files_start, "reviews"))
+    intake_now <- shiny::reactive({
+      intake_v()
+      p <- cur(); shiny::req(p$state %in% c("ok", "not started"))
+      intake_state(p$path)
+    })
+    output$src_result <- shiny::renderUI(intake_source_ui(intake_now()))
+    output$rev_result <- shiny::renderUI(intake_rounds_ui(intake_now()))
+    output$rev_result_start <- shiny::renderUI(intake_rounds_ui(intake_now()))
 
     output$start_summary <- shiny::renderUI({
       p <- ok_cur()
