@@ -1,3 +1,6 @@
 ^dev$
 ^README\.md$
 ^\.gitignore$
+^install\.R$
+^unix$
+^windows$

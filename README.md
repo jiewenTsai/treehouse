@@ -1,7 +1,7 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.11.0, for the
+mentor skills in Claude Code. Version 0.16.0, for the
 file format of mentor 8.1 (WITHDRAW lines from 8.1.2, the adversarial report from 8.2,
 the writing language and returned Word from 8.4).
 
@@ -14,12 +14,64 @@ each language, and takes back the Word file you edited.
 
 The interface is built with [kitDesign](https://github.com/jiewenTsai/kitDesign)
 (its components, typeface and layout), with treehouse's own logo and colour
-through `kit_brand()`. Install it first:
+through `kit_brand()`.
+
+## Install
+
+One line. It installs R when R is missing or too old, then treehouse and
+the packages it needs, puts two shortcuts on the desktop (**treehouse**
+opens the app; **treehouse 更新** updates it) and checks the computer for
+Claude Code, Quarto and the mentor skills. Running it again is safe.
+
+**Windows**: open PowerShell (Win+X) and paste
+
+```powershell
+irm https://raw.githubusercontent.com/jiewenTsai/treehouse/main/windows/install.ps1 | iex
+```
+
+or download `windows/install.bat` and double-click it.
+
+**macOS**: open Terminal and paste
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/jiewenTsai/treehouse/main/unix/install.sh | bash
+```
+
+**Ubuntu**: open a terminal (Ctrl+Alt+T) and paste
+
+```bash
+wget -qO- https://raw.githubusercontent.com/jiewenTsai/treehouse/main/unix/install.sh | bash
+```
+
+**Any system with R already**: in R, paste
 
 ```r
-remotes::install_github("jiewenTsai/kitDesign")
-remotes::install_github("<account>/treehouse")
+source("https://raw.githubusercontent.com/jiewenTsai/treehouse/main/install.R")
 ```
+
+### Release or main
+
+By default the installer and the update shortcut install the latest
+[release](https://github.com/jiewenTsai/treehouse/releases): a new version
+arrives only when one is published. To follow the main branch instead,
+every change as soon as it is pushed:
+
+```r
+treehouse::treehouse_channel("main")      # then double-click "treehouse 更新"
+treehouse::treehouse_channel("release")   # back to releases
+```
+
+or choose it at install time: `Sys.setenv(TREEHOUSE_CHANNEL = "main")` in R
+before `source()`, `$env:TREEHOUSE_CHANNEL = 'main'` in PowerShell before
+`irm`, or `... | TREEHOUSE_CHANNEL=main bash` on macOS and Ubuntu. The
+choice is kept in `~/.treehouse/channel`.
+
+`treehouse::treehouse_check()` prints the check again;
+`treehouse::treehouse_shortcuts()` makes the shortcuts again (after
+installing a new R, for example). The chat needs
+[Claude Code](https://claude.ai/code) signed in, and the mentor skills from
+[mentor-skill](https://github.com/jiewenTsai/mentor-skill); the Word
+output needs [Quarto](https://quarto.org).
 
 **It only reads.** The mentor skills, run in Claude Code, are the only
 writers of a project's files, whether Claude runs in a terminal or in
