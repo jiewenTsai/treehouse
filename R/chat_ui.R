@@ -134,7 +134,7 @@ chat_server <- function(input, output, session, cur) {
       htmltools::tags$details(class = "th-chat-perm",
         htmltools::tags$summary("Claude \u80fd\u505a\u4ec0\u9ebc\u3001\u5c0d\u8a71\u8a2d\u5b9a"),
         htmltools::div(htmltools::tags$b("Claude \u53ef\u4ee5\uff1a"),
-          "\u8b80\u548c\u6539\u9019\u500b\u8cc7\u6599\u593e\u88e1\u7684\u6a94\u3001\u7528 skill\u3001\u5728\u8cc7\u6599\u593e\u88e1\u8dd1\u53ea\u8b80\u7684\u6307\u4ee4\uff08ls\u3001find\u3001cat\uff09",
+          "\u8b80\u548c\u6539\u9019\u500b\u8cc7\u6599\u593e\u88e1\u7684\u6a94\u3001\u7528 skill\u3001\u958b\u5b50\u4ee3\u7406\uff08\u6b0a\u9650\u4e00\u6a23\uff09\u3001\u5728\u8cc7\u6599\u593e\u88e1\u8dd1\u53ea\u8b80\u7684\u6307\u4ee4\uff08ls\u3001find\u3001cat\uff09",
           if (c$web) "\u3001\u4e0a\u7db2\u641c\u5c0b", "\u3002"),
         htmltools::div(htmltools::tags$b("\u8981\u4f60\u5141\u8a31\uff1a"),
           "\u57f7\u884c\u6307\u4ee4", if (!c$web) "\u3001\u4e0a\u7db2",

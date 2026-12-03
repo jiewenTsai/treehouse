@@ -159,7 +159,7 @@ reproduce_line <- function(path) {
 manuscript_text <- function(path) {
   d <- file.path(path, "paper")
   f <- if (dir.exists(d)) list.files(d, pattern = "\\.(qmd|Rmd|md)$", recursive = TRUE) else character()
-  f <- f[!grepl("(^|/)(coldread-report|gates-report|dots|README)\\.md$", f)]
+  f <- f[!grepl("(^|/)(adversarial-report|coldread-report|gates-report|dots|README)\\.md$", f)]
   f <- f[!grepl("(^|/)_extensions/", f)]
   # read in the order main.qmd includes them
   main <- f[basename(f) %in% c("main.qmd", "index.qmd")][1]

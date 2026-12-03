@@ -185,3 +185,14 @@ test_that("the terminal line resumes the same conversation in the project folder
   expect_equal(terminal_command("C:/fake/p", "abc", "C:/bin/claude.cmd", windows = TRUE),
                'cd /d "C:\\fake\\p" && "C:\\bin\\claude.cmd" --resume abc')
 })
+
+test_that("the panel may start subagents, and the adversarial report is shown and kept out of the text", {
+  a <- chat_args(chat_defaults)
+  expect_true("Agent" %in% strsplit(a[which(a == "--tools") + 1], ",")[[1]])
+  expect_true("Agent" %in% a[seq(which(a == "--allowedTools") + 1, which(a == "--append-system-prompt") - 1)])
+  expect_match(tool_summary("Agent", list(description = "read the draft cold")), "read the draft cold", fixed = TRUE)
+  d <- tempfile("adv"); dir.create(file.path(d, "paper"), recursive = TRUE)
+  writeLines("Body text.", file.path(d, "paper", "main.md"))
+  writeLines("| R1 | 1 | Reader | LOST |", file.path(d, "paper", "adversarial-report.md"))
+  expect_false(grepl("LOST", paste(manuscript_text(d), collapse = " ")))
+})

@@ -560,7 +560,7 @@ app_server <- function(poll_ms) {
       p <- ok_cur()
       d <- file.path(p$path, "paper")
       files <- if (dir.exists(d)) list.files(d, recursive = TRUE) else character()
-      reps <- c(coldread = "\u51b7\u8b80\u5831\u544a", gates = "\u95dc\u5361\u5831\u544a")
+      reps <- c(adversarial = "\u5c0d\u6297\u5831\u544a", coldread = "\u51b7\u8b80\u5831\u544a", gates = "\u95dc\u5361\u5831\u544a")
       paths <- file.path(d, paste0(names(reps), "-report.md"))
       htmltools::tagList(
         htmltools::h4("\u7a3f\u5b50"),

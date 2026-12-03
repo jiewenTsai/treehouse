@@ -1,8 +1,8 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.8.0, for the
-file format of mentor 8.1 (WITHDRAW lines from 8.1.2).
+mentor skills in Claude Code. Version 0.9.0, for the
+file format of mentor 8.1 (WITHDRAW lines from 8.1.2, the adversarial report from 8.2).
 
 treehouse shows every project on one page: its phase, the 21-day countdown
 of phase 1, the decision point, the five gates and the one next action.
@@ -63,7 +63,7 @@ removes it from the list. treehouse never deletes a file.
 | `status.yaml` | each leaf's state, the next action (written by mentor 8.1+) |
 | `log.md` | the log, and the lines that name each leaf; lines taken back by a WITHDRAW line are greyed out |
 | `figures/`, `report/figdata/` | figure tracing: data + script for a data figure, an editable source for a diagram |
-| `paper/` | the draft files, `coldread-report.md`, `gates-report.md` |
+| `paper/` | the draft files, `adversarial-report.md`, `coldread-report.md`, `gates-report.md` |
 
 plan.md wins when it and status.yaml disagree; the app lists each
 disagreement on the project page.
@@ -108,7 +108,7 @@ What Claude may do is set by command-line flags, not by asking it:
 
 | | |
 |---|---|
-| Always | read and edit files in the project folder; use skills; read-only commands such as `ls` or `find` inside the folder |
+| Always | read and edit files in the project folder; use skills; start subagents, which get the same limits (mentor's adversarial pass uses them); read-only commands such as `ls` or `find` inside the folder |
 | Only when you allow it | other commands (`Rscript`, `git`), and the web unless you turn it on in the settings |
 | Never | files outside the folder; connectors (mail, calendar, Notion) |
 

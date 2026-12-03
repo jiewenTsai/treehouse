@@ -85,8 +85,10 @@ chat_efforts <- c("", "low", "medium", "high", "xhigh", "max")
 
 # ---- tools -------------------------------------------------------------------
 
-# always allowed: reading and editing inside the project, and skills
-chat_safe_tools <- c("Read", "Edit", "Write", "Glob", "Grep", "Skill")
+# always allowed: reading and editing inside the project, skills, and
+# subagents (they get the same limits; mentor uses them for readers that
+# did not write the draft)
+chat_safe_tools <- c("Read", "Edit", "Write", "Glob", "Grep", "Skill", "Agent")
 # offered to Claude but refused unless allowed, so a refusal is reported
 chat_ask_tools <- c("Bash", "WebSearch", "WebFetch")
 
@@ -96,7 +98,7 @@ chat_allowed <- function(cfg, extra = character()) {
 
 chat_system_note <- paste(
   "You are running inside treehouse, a local dashboard, in the project folder.",
-  "You can read and edit files in this folder and use skills.",
+  "You can read and edit files in this folder, use skills and start subagents.",
   "Running commands and using the internet are refused unless the user allows them;",
   "when you need one, try it once: the user sees the refusal and can allow it once.",
   "There are no connectors (mail, calendar, Notion). Reply in the user's language.")
@@ -414,6 +416,8 @@ tool_summary <- function(name, input, root = NULL) {
     Glob = paste("\u627e\u6a94\u6848", cut(input$pattern)),
     Grep = paste("\u641c\u5c0b", cut(input$pattern)),
     Skill = paste("\u8f09\u5165 skill", input$skill %||% input$command %||% ""),
+    Agent = paste("\u958b\u5b50\u4ee3\u7406\uff1a", cut(input$description %||% "")),
+    Task = paste("\u958b\u5b50\u4ee3\u7406\uff1a", cut(input$description %||% "")),
     Bash = paste("\u57f7\u884c", cut(input$command)),
     WebSearch = paste("\u4e0a\u7db2\u641c\u5c0b", cut(input$query)),
     WebFetch = paste("\u8b80\u7db2\u9801", cut(input$url)),
