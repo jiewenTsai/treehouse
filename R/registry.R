@@ -113,13 +113,17 @@ rename_project <- function(name, new_name) {
 
 #' Make a new project folder and bind it
 #'
-#' Creates an empty folder (it must not exist yet) and binds it. Claude
-#' Code, started in that folder, then writes plan.md and the other files
-#' from the mentor templates. Nothing else is written.
+#' Creates a folder (it must not exist yet) and binds it. Claude Code,
+#' started in that folder, then writes plan.md and the other files from the
+#' mentor templates. When `apaquarto` is TRUE, the newest apaquarto is also
+#' downloaded into paper/_extensions, for Word output later; if that fails,
+#' the folder is still made and the reason is kept in the "apaquarto"
+#' attribute of the result.
 #' @param parent Folder to create the project in.
 #' @param name Folder and project name.
+#' @param apaquarto Download apaquarto into paper/_extensions.
 #' @export
-create_project <- function(parent, name) {
+create_project <- function(parent, name, apaquarto = TRUE) {
   name <- trimws(name)
   if (!nzchar(name) || grepl("[/\\\\:*?\"<>|]", name))
     stop("Use a folder name without / \\ : * ? \" < > |", call. = FALSE)
@@ -131,5 +135,6 @@ create_project <- function(parent, name) {
     stop("A project with this name exists: ", name, call. = FALSE)
   dir.create(path)
   add_project(path, name)
+  if (isTRUE(apaquarto)) attr(path, "apaquarto") <- add_apaquarto(path)
   invisible(path)
 }

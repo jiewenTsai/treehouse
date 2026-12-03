@@ -15,6 +15,13 @@ export_ui <- function() {
     shiny::uiOutput("export_info"),
     shiny::downloadButton("export_zip", "\u4e0b\u8f09 zip", class = "btn btn-sm btn-primary"),
     htmltools::hr(),
+    htmltools::h4("\u7d44\u88dd Word"),
+    htmltools::p(class = "kit-hint",
+      "\u7528 Quarto \u628a paper/main.qmd \u548c\u5b83 include \u7684\u6a94\u6848\u7d44\u6210\u4e00\u4efd Word\u3002\u5728\u66ab\u5b58\u8cc7\u6599\u593e\u88e1\u505a\uff0c\u5c08\u6848\u8cc7\u6599\u593e\u4e0d\u6703\u88ab\u6539\u52d5\u3002"),
+    shiny::uiOutput("word_info"),
+    shiny::downloadButton("word_docx", "\u7d44\u88dd\u4e26\u4e0b\u8f09 Word", class = "btn btn-sm btn-primary"),
+    shiny::uiOutput("word_result"),
+    htmltools::hr(),
     htmltools::p(class = "kit-hint",
       "\u300c\u7d66\u81ea\u5df1\u548c\u6307\u5c0e\u6559\u6388\u300d\u7684 zip \u88e1\u6703\u9644\u9019\u4efd\u6e05\u55ae\u3002\u6709 \u26a0\ufe0f \u7684\u662f\u7a0b\u5f0f\u627e\u5230\u7684\u554f\u984c\uff0c\u2610 \u8981\u4f60\u81ea\u5df1\u770b\u904e\u624d\u80fd\u6253\u52fe\u3002"),
     htmltools::div(class = "th-sheet", shiny::uiOutput("export_sheet"))
@@ -41,6 +48,69 @@ export_server <- function(input, output, session, cur) {
     p <- cur(); shiny::req(p$state == "ok")
     safe_markdown(check_sheet(p$path))
   })
+
+  word_bin <- shiny::reactiveVal(NULL)
+  word_done <- shiny::reactiveVal(NULL)
+  apa_bump <- shiny::reactiveVal(0)
+  # found once per session: looking for quarto starts a process per copy
+  quarto <- function() {
+    if (is.null(word_bin())) { b <- quarto_bin(); word_bin(list(bin = b, version = if (nzchar(b)) quarto_version(b) else "")) }
+    word_bin()
+  }
+  bin <- function() quarto()$bin
+
+  output$word_info <- shiny::renderUI({
+    p <- cur(); shiny::req(p$state == "ok"); apa_bump()
+    b <- bin()
+    has_main <- file.exists(file.path(p$path, "paper", "main.qmd"))
+    v <- apaquarto_version(p$path)
+    want_apa <- has_main && word_format(file.path(p$path, "paper", "main.qmd")) == "apaquarto-docx"
+    htmltools::tagList(
+      htmltools::tags$ul(
+        htmltools::tags$li(if (nzchar(b)) paste0("Quarto ", quarto()$version, "\uff1a", b)
+                           else htmltools::span(class = "th-warn", "\u26a0\ufe0f \u627e\u4e0d\u5230 Quarto\u3002\u88dd\u4e86 Positron\u3001RStudio \u6216 Quarto \u5c31\u6709\u3002")),
+        htmltools::tags$li(if (nzchar(v)) paste0("apaquarto ", v, "\uff08paper/_extensions\uff09")
+                           else if (want_apa) htmltools::span(class = "th-warn", "\u26a0\ufe0f main.qmd \u8981\u7528 apaquarto\uff0c\u4f46\u9019\u500b\u5c08\u6848\u9084\u6c92\u6709\u3002")
+                           else "apaquarto\uff1a\u6c92\u6709\uff08main.qmd \u6c92\u7528\u5230\uff0c\u6703\u8f38\u51fa\u4e00\u822c Word\uff09"),
+        if (!has_main) htmltools::tags$li(class = "th-warn", "\u26a0\ufe0f \u9084\u6c92\u6709 paper/main.qmd\uff0c\u5f62\u6210\u671f\u7b2c 3 \u6b65\u624d\u6703\u5efa\u3002")),
+      if (!nzchar(v) && nzchar(b) && ok)
+        shiny::actionButton("apa_add", "\u4e0b\u8f09 apaquarto\uff08\u6700\u65b0\u7248\uff09", class = "btn btn-sm"))
+  })
+
+  shiny::observeEvent(input$apa_add, {
+    if (!ok) return(notify("\u53ea\u80fd\u5f9e\u9019\u53f0\u96fb\u8166\u64cd\u4f5c\u3002", "error"))
+    p <- cur(); shiny::req(p$state == "ok")
+    r <- shiny::withProgress(message = "\u4e0b\u8f09 apaquarto\u2026", value = 0.5, add_apaquarto(p$path, bin()))
+    notify(r$message, if (r$ok) "message" else "error")
+    apa_bump(apa_bump() + 1)
+  })
+
+  output$word_result <- shiny::renderUI({
+    d <- word_done(); shiny::req(d)
+    if (!length(d$problems)) return(htmltools::p(paste0("\u2705 ", d$time, " \u7d44\u88dd\u5b8c\u6210\uff0cQuarto \u6c92\u6709\u56de\u5831\u554f\u984c\u3002")))
+    htmltools::tagList(
+      htmltools::p(paste0(d$time, " \u7d44\u88dd\u5b8c\u6210\uff0c\u4f46 Quarto \u56de\u5831\u4e86\u9019\u4e9b\u554f\u984c\uff0cWord \u88e1\u76f8\u95dc\u7684\u5730\u65b9\u53ef\u80fd\u4e0d\u5c0d\uff1a")),
+      htmltools::tags$ul(class = "th-warn",
+        lapply(d$problems, function(w) htmltools::tags$li(paste("\u26a0\ufe0f", w)))))
+  })
+
+  output$word_docx <- shiny::downloadHandler(
+    filename = function() {
+      p <- cur()
+      paste0(basename(p$path), "-", format(Sys.Date(), "%Y%m%d"), ".docx")
+    },
+    content = function(file) {
+      if (!ok) stop("only from this computer")
+      p <- cur()
+      r <- tryCatch(assemble_word(p$path, file, bin()), error = function(e) e)
+      if (inherits(r, "error")) {
+        notify(conditionMessage(r), "error")
+        stop(conditionMessage(r))
+      }
+      word_done(list(problems = r$problems, time = format(Sys.time(), "%H:%M")))
+    },
+    contentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  )
 
   output$export_zip <- shiny::downloadHandler(
     filename = function() {

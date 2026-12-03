@@ -3,6 +3,8 @@ title: "Parallel Analysis With Four-Point Items and Small Samples: Pearson or Po
 shorttitle: "Parallel analysis for four-point items"
 author:
   - name: Fixture Author
+    corresponding: true
+    email: author@example.edu
     affiliations:
       - name: Fictional University
 abstract: "Pearson-based parallel analysis is recommended for ordinal items. We tested it with four skewed categories and 100 or 300 cases. With 100 cases, Pearson parallel analysis kept the right number of factors in 69.5% of data sets and polychoric parallel analysis in 84.5%. With 300 cases both were always right. If items have four skewed categories and the sample is near 100, run parallel analysis on polychoric correlations."

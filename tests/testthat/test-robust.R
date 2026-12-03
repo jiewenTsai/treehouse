@@ -69,7 +69,7 @@ test_that("registry: backup, rename, create, case-insensitive duplicate", {
   reg <- tempfile(fileext = ".yaml")
   withr_reg <- options(treehouse.registry = reg); on.exit(options(withr_reg))
   parent <- tempfile(); dir.create(parent)
-  p <- create_project(parent, "new-paper")
+  p <- create_project(parent, "new-paper", apaquarto = FALSE)
   expect_true(dir.exists(p))
   expect_equal(list_projects()$name, "new-paper")
   expect_error(create_project(parent, "new-paper"), "already exists")

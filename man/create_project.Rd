@@ -4,15 +4,20 @@
 \alias{create_project}
 \title{Make a new project folder and bind it}
 \usage{
-create_project(parent, name)
+create_project(parent, name, apaquarto = TRUE)
 }
 \arguments{
 \item{parent}{Folder to create the project in.}
 
 \item{name}{Folder and project name.}
+
+\item{apaquarto}{Download apaquarto into paper/_extensions.}
 }
 \description{
-Creates an empty folder (it must not exist yet) and binds it. Claude
-Code, started in that folder, then writes plan.md and the other files
-from the mentor templates. Nothing else is written.
+Creates a folder (it must not exist yet) and binds it. Claude Code,
+started in that folder, then writes plan.md and the other files from the
+mentor templates. When `apaquarto` is TRUE, the newest apaquarto is also
+downloaded into paper/_extensions, for Word output later; if that fails,
+the folder is still made and the reason is kept in the "apaquarto"
+attribute of the result.
 }

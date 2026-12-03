@@ -175,9 +175,9 @@ manuscript_text <- function(path) {
     txt <- paste(read_lines_utf8(file.path(d, x)), collapse = "\n")
     abs <- ""
     if (grepl("^\\s*---\\s*\n", txt)) {
-      m <- regexpr("^\\s*---\\s*\n(.*?)\n---\\s*(\n|$)", txt, perl = TRUE)
+      m <- regexpr("(?s)^\\s*---\\s*\n(.*?)\n---\\s*(\n|$)", txt, perl = TRUE)
       if (m > 0) {
-        y <- tryCatch(yaml::yaml.load(sub("^\\s*---\\s*\n(.*?)\n---.*$", "\\1",
+        y <- tryCatch(yaml::yaml.load(sub("(?s)^\\s*---\\s*\n(.*?)\n---.*$", "\\1",
                                           regmatches(txt, m), perl = TRUE)),
                       error = function(e) NULL)
         if (is.character(y$abstract)) abs <- paste(y$abstract, collapse = " ")

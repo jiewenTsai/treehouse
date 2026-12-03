@@ -324,10 +324,14 @@ app_server <- function(poll_ms) {
     })
 
     shiny::observeEvent(input$create, {
-      res <- tryCatch(create_project(trimws(input$create_parent), trimws(input$create_name)),
-                      error = function(e) structure(conditionMessage(e), class = "th_err"))
+      res <- shiny::withProgress(message = "\u5efa\u7acb\u8cc7\u6599\u593e\uff0c\u4e0b\u8f09 apaquarto\u2026", value = 0.5,
+        tryCatch(create_project(trimws(input$create_parent), trimws(input$create_name)),
+                 error = function(e) structure(conditionMessage(e), class = "th_err")))
       if (inherits(res, "th_err")) return(notify(unclass(res), "error"))
       notify(paste0("\u5df2\u5efa\u7acb\u4e26\u7d81\u5b9a\uff1a", res))
+      apa <- attr(res, "apaquarto")
+      if (!is.null(apa)) notify(if (apa$ok) apa$message else
+        paste0(apa$message, "\u3002\u4e4b\u5f8c\u7d44\u88dd Word \u6642\u53ef\u4ee5\u518d\u4e0b\u8f09\u3002"), if (apa$ok) "message" else "warning")
       shiny::updateTextInput(session, "create_name", value = "")
       reg_version(reg_version() + 1)
     })

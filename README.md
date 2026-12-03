@@ -1,7 +1,7 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.3.0, for the
+mentor skills in Claude Code. Version 0.4.0, for the
 file format of mentor 8.1 (WITHDRAW lines from 8.1.2).
 
 treehouse shows every project on one page: its phase, the 21-day countdown
@@ -144,6 +144,24 @@ Before sharing a supplement, take out any data in `report/` that may not
 be made public; the tab warns when `report/data/` or `report/raw/` has
 files.
 
+## Word
+
+The same tab assembles `paper/main.qmd` and the files it includes into
+a Word file (`assemble_word()`). It copies the project to a temporary
+folder and renders there with Quarto, so the project folder is not
+changed. Problems that Quarto reports (a missing citation, an image it
+could not read) are listed under the button.
+
+- Quarto: treehouse uses `QUARTO_PATH`, the `quarto` on the PATH, or the
+  copy that comes with Positron or RStudio, the newest it finds
+  (`quarto_bin()`). Nothing has to be installed beyond one of those.
+- apaquarto: when the app creates a project folder, it downloads the
+  newest apaquarto into `paper/_extensions` (`add_apaquarto()`). The
+  paper keeps that version, so every machine renders it the same way. A
+  project bound from an existing folder gets a "download apaquarto"
+  button in the tab. If `main.qmd` asks for plain `docx`, apaquarto is
+  not needed.
+
 ## Try it
 
 ```r
@@ -159,4 +177,4 @@ people.
 - One-click buttons for common requests (status, gates, cold read).
 - A real test on Windows and Ubuntu (the chat uses `claude.cmd` through
   `cmd.exe` on Windows; not yet run there).
-- Rendering the draft to Word from the app (needs Quarto).
+- PDF output.
