@@ -18,7 +18,9 @@ chat_ui <- function() {
           onclick = "thChatWide()", title = "\u52a0\u5bec\u6216\u7e2e\u7a84", "\u2194"),
         htmltools::tags$button(type = "button", class = "btn btn-sm th-chat-iconbtn",
           onclick = "thChatToggle(false)", title = "\u6536\u8d77\u4f86", `aria-label` = "\u6536\u8d77\u4f86", "\u2715")),
-      shiny::uiOutput("chat_meta", class = "th-chat-meta"),
+      # the class sits on a wrapper: Shiny gives an output display: contents,
+      # which drops its padding and border
+      htmltools::div(class = "th-chat-meta", shiny::uiOutput("chat_meta")),
       htmltools::div(id = "th-chat-scroll", class = "th-chat-scroll",
         shiny::uiOutput("chat_head"),
         shiny::uiOutput("chat_history"),

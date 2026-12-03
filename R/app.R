@@ -570,7 +570,8 @@ app_server <- function(poll_ms) {
         kitDesign::kit_details_row(lapply(which(file.exists(paths)), function(i)
           kitDesign::kit_detail(paste0(reps[[i]], "\uff08", basename(paths[i]), "\uff09"),
             # files written by Claude are shown as text: raw HTML is escaped
-            shiny::markdown(htmltools::htmlEscape(read_lines_utf8(paths[i]))),
+            # outside code (inside code, markdown escapes it itself)
+            safe_markdown(paste(read_lines_utf8(paths[i]), collapse = "\n")),
             # a failed gate opens its report
             open = names(reps)[i] == "gates" &&
               any(vapply(p$plan$gates$state, gate_kind, "") == "fail"))))
