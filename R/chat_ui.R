@@ -18,18 +18,20 @@ chat_ui <- function() {
           onclick = "thChatWide()", title = "\u52a0\u5bec\u6216\u7e2e\u7a84", "\u2194"),
         htmltools::tags$button(type = "button", class = "btn btn-sm th-chat-iconbtn",
           onclick = "thChatToggle(false)", title = "\u6536\u8d77\u4f86", `aria-label` = "\u6536\u8d77\u4f86", "\u2715")),
+      shiny::uiOutput("chat_meta", class = "th-chat-meta"),
       htmltools::div(id = "th-chat-scroll", class = "th-chat-scroll",
         shiny::uiOutput("chat_head"),
         shiny::uiOutput("chat_history"),
         shiny::uiOutput("chat_live")),
       htmltools::div(class = "th-chat-input",
         htmltools::tags$textarea(id = "chat_text", rows = "3", class = "form-control",
-          placeholder = "\u8ddf Claude \u8aaa\u2026\uff08Ctrl \u6216 \u2318 + Enter \u9001\u51fa\uff09"),
+          placeholder = "\u8ddf Claude \u8aaa\u2026\uff0c\u4e5f\u53ef\u4ee5\u7528 /mentor \u9019\u6a23\u53eb skill\uff08Ctrl \u6216 \u2318 + Enter \u9001\u51fa\uff09"),
         htmltools::div(class = "th-chat-buttons mt-2",
           htmltools::tags$button(type = "button", id = "chat_send_btn",
                                  class = "btn btn-sm btn-primary", "\u9001\u51fa"),
           kitDesign::kit_button("chat_stop", "\u505c\u6b62"),
           kitDesign::kit_button("chat_new", "\u958b\u65b0\u5c0d\u8a71"),
+          kitDesign::kit_button("chat_terminal", "\u5728\u7d42\u7aef\u6a5f\u63a5\u8457\u505a"),
           shiny::uiOutput("chat_cost", inline = TRUE)))))
 }
 
@@ -142,6 +144,10 @@ chat_server <- function(input, output, session, cur) {
         if (!nzchar(c$mentor_plugin)) htmltools::div(class = "th-firstprob",
           "\u9084\u6c92\u6307\u5b9a mentor \u5916\u639b\u7684\u8cc7\u6599\u593e\uff1a\u6703\u7528 ", htmltools::code(c$skills_dir),
           " \u88e1\u7684 skill\u3002"),
+        if (length(st_skills <- unlist(chat_state(chat_dir(p$path))$skills)))
+          htmltools::div(htmltools::tags$b("\u4e0a\u4e00\u8f2a\u80fd\u7528\u7684 skill\uff1a"),
+            htmltools::span(class = "th-chat-skills", paste0("/", st_skills, collapse = "  "))),
+        htmltools::div(class = "kit-hint", "skill \u7528\u8aaa\u7684\u6216\u6253 /\u540d\u7a31 \u90fd\u53ef\u4ee5\u3002/clear\u3001/model\u3001/compact \u9019\u985e Claude Code \u81ea\u5df1\u7684\u6307\u4ee4\u5728\u9019\u88e1\u6c92\u6709\uff1a\u958b\u65b0\u5c0d\u8a71\u3001\u6a21\u578b\u548c\u601d\u8003\u529b\u9053\u5728\u4e0b\u9762\u7684\u8a2d\u5b9a\uff1b\u8981\u5b8c\u6574\u7684 Claude Code\uff0c\u6309\u300c\u5728\u7d42\u7aef\u6a5f\u63a5\u8457\u505a\u300d\u3002"),
         htmltools::hr(),
         shiny::uiOutput("chat_settings")))
   })
@@ -169,14 +175,37 @@ chat_server <- function(input, output, session, cur) {
 
   output$chat_cost <- shiny::renderUI({
     s <- state(); st <- s$chat
-    long <- isTRUE((st$context %||% 0) > 120000)
+    win <- as.numeric(st$window %||% 200000)
+    long <- isTRUE((st$context %||% 0) > 0.6 * win)
     htmltools::span(class = "kit-hint",
       if (!is.null(st$session_id)) paste0(
         "\u9019\u6bb5\u5c0d\u8a71 ", st$turns %||% 0, " \u8f2a \u00b7 \u7d2f\u8a08 ", fmt_usd(st$cost_total %||% 0),
-        if (isTRUE((st$context %||% 0) > 0)) sprintf(" \u00b7 \u5167\u5bb9 %dk", round(st$context / 1000)))
+        NULL)
       else "\u65b0\u5c0d\u8a71",
       if (long) htmltools::span(class = "th-firstprob",
         " \u00b7 \u5c0d\u8a71\u5f88\u9577\u4e86\uff0c\u5efa\u8b70\u958b\u65b0\u5c0d\u8a71"))
+  })
+
+  # model, effort and how full the context is
+  output$chat_meta <- shiny::renderUI({
+    s <- state(); st <- s$chat; c <- cfg()
+    model <- if (!is.null(st$session_id) && nzchar(st$model %||% "")) model_label(st$model)
+             else if (nzchar(c$model)) c$model else "\u9810\u8a2d"
+    effort <- if (!is.null(st$session_id) && !is.null(st$effort)) st$effort else c$effort
+    if (!nzchar(effort %||% "")) effort <- "\u9810\u8a2d"
+    win <- as.numeric(st$window %||% 0); used <- as.numeric(st$context %||% 0)
+    pct <- if (win > 0 && !is.null(st$session_id)) min(100, round(100 * used / win)) else NA
+    htmltools::tagList(
+      htmltools::div("\u6a21\u578b ", htmltools::tags$b(model), " \u00b7 \u601d\u8003\u529b\u9053 ", htmltools::tags$b(effort),
+        if (!is.null(st$session_id) && (!identical(c$effort, st$effort %||% c$effort) ||
+            (nzchar(c$model) && !grepl(c$model, st$model %||% c$model, fixed = TRUE))))
+          htmltools::span(class = "kit-hint", "\uff08\u8a2d\u5b9a\u6539\u904e\uff0c\u4e0b\u4e00\u53e5\u751f\u6548\uff09")),
+      if (is.na(pct)) htmltools::div(class = "th-ctx", "\u5167\u5bb9\uff1a\u9001\u51fa\u7b2c\u4e00\u53e5\u5f8c\u624d\u77e5\u9053\u7528\u4e86\u591a\u5c11")
+      else htmltools::div(class = "th-ctx",
+        htmltools::span(sprintf("\u5167\u5bb9 %sk / %sk", round(used / 1000), round(win / 1000))),
+        htmltools::div(class = paste("th-ctx-bar", if (pct >= 80) "th-ctx-high" else if (pct >= 50) "th-ctx-mid"),
+          htmltools::span(style = sprintf("width:%d%%", pct))),
+        htmltools::span(sprintf("%d%%", pct))))
   })
 
   output$chat_history <- shiny::renderUI({
@@ -267,6 +296,8 @@ chat_server <- function(input, output, session, cur) {
                        c$mentor_plugin, width = "100%"),
       shiny::textInput("cfg_skills", "\u500b\u4eba skill \u7684\u8cc7\u6599\u593e", c$skills_dir, width = "100%"),
       shiny::textInput("cfg_model", "\u6a21\u578b\uff08\u7a7a\u767d\uff1d\u9810\u8a2d\uff1b\u53ef\u586b opus\u3001sonnet\u3001haiku\uff09", c$model, width = "320px"),
+      shiny::selectInput("cfg_effort", "\u601d\u8003\u529b\u9053\uff08effort\uff09", width = "320px",
+        choices = stats::setNames(chat_efforts, c("\u9810\u8a2d", chat_efforts[-1])), selected = c$effort, selectize = FALSE),
       shiny::numericInput("cfg_budget", "\u6bcf\u4e00\u8f2a\u6700\u591a\u82b1\u591a\u5c11\u7f8e\u5143", c$budget_usd, min = 0, step = 0.5, width = "320px"),
       shiny::checkboxInput("cfg_web", "\u5141\u8a31\u4e0a\u7db2\u641c\u5c0b\u548c\u8b80\u7db2\u9801\uff0c\u4e0d\u7528\u6bcf\u6b21\u554f", c$web),
       shiny::textInput("cfg_claude", "claude \u7a0b\u5f0f\u7684\u8def\u5f91\uff08\u7a7a\u767d\uff1d\u81ea\u5df1\u627e\uff09", c$claude, width = "100%"),
@@ -281,6 +312,7 @@ chat_server <- function(input, output, session, cur) {
     res <- tryCatch({
       set_chat_config(mentor_plugin = mp, skills_dir = trimws(input$cfg_skills %||% ""),
                       model = trimws(input$cfg_model %||% ""),
+                      effort = input$cfg_effort %||% "",
                       budget_usd = as.numeric(input$cfg_budget %||% 3),
                       web = isTRUE(input$cfg_web), claude = trimws(input$cfg_claude %||% ""))
       "ok"
@@ -290,8 +322,22 @@ chat_server <- function(input, output, session, cur) {
     notify("\u5df2\u5132\u5b58\u3002\u4e0b\u4e00\u53e5\u958b\u59cb\u7528\u65b0\u7684\u8a2d\u5b9a\u3002")
   })
 
+  shiny::observeEvent(input$chat_terminal, {
+    if (!chat_ok) return(notify("\u5c0d\u8a71\u53ea\u80fd\u5f9e\u672c\u6a5f\u958b\u3002", "error"))
+    p <- cur()
+    if (identical(p$state, "missing")) return(notify(project_state_text(p), "warning"))
+    dir <- chat_dir(p$path)
+    if (chat_running(dir)) return(notify("Claude \u9084\u5728\u9019\u88e1\u505a\uff0c\u5148\u505c\u6b62\u6216\u7b49\u5b83\u505a\u5b8c\uff0c\u518d\u5230\u7d42\u7aef\u6a5f\u63a5\u8457\u505a\u3002", "warning"))
+    sid <- chat_state(dir)$session_id
+    err <- open_terminal(p$path, sid, find_claude(cfg()))
+    if (nzchar(err)) return(notify(paste0("\u958b\u4e0d\u4e86\u7d42\u7aef\u6a5f\uff1a", err, "\u3002\u53ef\u4ee5\u81ea\u5df1\u958b\u7d42\u7aef\u6a5f\uff0c\u8cbc\u4e0a\uff1a",
+                                          terminal_command(p$path, sid, "claude")), "error"))
+    notify(if (is.null(sid)) "\u5df2\u958b\u7d42\u7aef\u6a5f\uff0c\u5728\u9019\u500b\u5c08\u6848\u8cc7\u6599\u593e\u958b\u4e86\u65b0\u7684 Claude Code\u3002"
+           else "\u5df2\u958b\u7d42\u7aef\u6a5f\uff0c\u63a5\u8457\u9019\u6bb5\u5c0d\u8a71\u3002\u5728\u7d42\u7aef\u6a5f\u8aaa\u7684\u8a71\u4e0d\u6703\u51fa\u73fe\u5728\u5074\u6b04\uff0c\u4f46\u6539\u5230\u7684\u6a94\u6848\u9019\u88e1\u770b\u5f97\u5230\u3002")
+  })
+
   # the panel is hidden until opened; its parts must still render
-  for (o in c("chat_head", "chat_history", "chat_live", "chat_project", "chat_cost", "chat_settings"))
+  for (o in c("chat_head", "chat_history", "chat_live", "chat_project", "chat_cost", "chat_settings", "chat_meta"))
     shiny::outputOptions(output, o, suspendWhenHidden = FALSE)
 }
 

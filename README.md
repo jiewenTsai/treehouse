@@ -1,7 +1,7 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.6.0, for the
+mentor skills in Claude Code. Version 0.8.0, for the
 file format of mentor 8.1 (WITHDRAW lines from 8.1.2).
 
 treehouse shows every project on one page: its phase, the 21-day countdown
@@ -91,13 +91,16 @@ page loads nothing from the internet.
 
 The **和 Claude 對話** panel sends a message to Claude Code (`claude -p`) in
 the project folder, on your own Claude subscription. It is a side panel, not
-a tab: the round button at the bottom right opens it on any page, so the
+a tab: it sits on the left, and the round button at the bottom left opens it on any page, so the
 tree, the log or the paper stay in view while Claude works. On a wide
 screen the page makes room for it; on a narrow one it covers the page. ↔
 makes it wider, ✕ closes it, and the browser remembers both. It talks
 about the project chosen at the top (on the home page, click a card to
 change it). While it is closed, the round button says when Claude is
-working and when it has finished. The answer streams in, and
+working and when it has finished. Under its title the panel shows the
+model, the effort level and how much of the context window the
+conversation fills, with a bar that turns yellow at half and red at 80%.
+The answer streams in, and
 each turn ends with what it changed: the files (with a diff), new log lines,
 leaf states that moved, and what it cost.
 
@@ -111,6 +114,15 @@ What Claude may do is set by command-line flags, not by asking it:
 
 A refused command is listed under the turn with a button, **允許一次再試**,
 that allows exactly that command for one turn and asks Claude to go on.
+
+Skills work by asking in words or by typing `/skill-name`; the panel lists
+the skills the last turn could use. Claude Code's own commands (`/clear`,
+`/model`, `/compact`) do not: the panel has a button for a new
+conversation, and the model and effort are in its settings. For the whole
+of Claude Code, **在終端機接著做** opens a terminal in the project folder
+that resumes the same conversation (`claude --resume`). The terminal
+session uses your usual Claude Code settings, not the panel's limits.
+What is said there does not show in the panel; the files it changes do.
 
 - The `claude` process belongs to the treehouse server, not to the page.
   Reloading the page, or opening a second tab, shows the same turn. Each
@@ -126,7 +138,7 @@ that allows exactly that command for one turn and asks Claude to go on.
   the skills along itself: the mentor plugin folder you name in the chat
   settings, and copies of the skills in `~/.claude/skills`.
 - Settings live in `~/.treehouse/config.yaml` (`chat_config()`,
-  `set_chat_config()`): the mentor plugin folder, the model, a spending
+  `set_chat_config()`): the mentor plugin folder, the model, the effort, a spending
   cap per turn (default US$3), and whether the web is allowed.
 
 ## Packing a project

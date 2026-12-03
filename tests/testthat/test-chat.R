@@ -156,3 +156,32 @@ test_that("settings are kept and checked", {
   expect_length(dirs, 2)
   expect_equal(list.files(file.path(dirs[2], "skills")), "mentor-private")
 })
+
+test_that("the panel knows the model, the effort and how full the context is", {
+  f <- tempfile(fileext = ".jsonl")
+  writeLines(c(
+    '{"type":"system","subtype":"init","session_id":"s-1","model":"claude-sonnet-4-5-20250929","skills":["mentor","socrates"]}',
+    '{"type":"assistant","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":40000,"cache_creation_input_tokens":0},"content":[{"type":"text","text":"ok"}]}}',
+    '{"type":"result","session_id":"s-1","total_cost_usd":0.01,"modelUsage":{"claude-sonnet-4-5-20250929":{"contextWindow":200000}}}'), f)
+  ev <- parse_stream(f)
+  expect_equal(ev$model, "claude-sonnet-4-5-20250929")
+  expect_equal(ev$window, 200000)
+  expect_equal(ev$context, 40010)
+  expect_equal(ev$skills, c("mentor", "socrates"))
+  expect_equal(model_label(ev$model), "Sonnet 4.5")
+  expect_equal(model_label("claude-opus-5-5"), "Opus 5.5")
+  cfg <- utils::modifyList(chat_defaults, list(effort = "high"))
+  a <- chat_args(cfg)
+  expect_equal(a[which(a == "--effort") + 1], "high")
+  expect_false("--effort" %in% chat_args(chat_defaults))
+})
+
+test_that("the terminal line resumes the same conversation in the project folder", {
+  expect_equal(terminal_command("/fake/paper one", "abc-123", "/bin/claude", windows = FALSE),
+               "cd '/fake/paper one' && '/bin/claude' --resume abc-123")
+  expect_equal(terminal_command("/fake/p", NULL, "claude", windows = FALSE), "cd '/fake/p' && 'claude'")
+  # an odd session id is never put on the command line
+  expect_false(grepl("rm", terminal_command("/fake/p", "x; rm -rf ~", "claude", windows = FALSE)))
+  expect_equal(terminal_command("C:/fake/p", "abc", "C:/bin/claude.cmd", windows = TRUE),
+               'cd /d "C:\\fake\\p" && "C:\\bin\\claude.cmd" --resume abc')
+})

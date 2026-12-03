@@ -18,6 +18,7 @@
 chat_defaults <- list(
   claude = "",            # path to the claude program; "" = look on PATH
   model = "",             # "" = Claude Code's default
+  effort = "",            # "" = Claude Code's default; low ... max
   web = FALSE,            # allow WebSearch and WebFetch without asking
   budget_usd = 3,         # stop a turn that costs more than this
   mentor_plugin = "",     # a mentor plugin folder (has .claude-plugin/)
@@ -30,7 +31,7 @@ chat_config_path <- function() file.path(th_home(), "config.yaml")
 #'
 #' Read from `~/.treehouse/config.yaml`. `set_chat_config()` changes some of
 #' them and keeps the rest.
-#' @param ... Settings to change: `claude`, `model`, `web`, `budget_usd`,
+#' @param ... Settings to change: `claude`, `model`, `effort`, `web`, `budget_usd`,
 #'   `mentor_plugin`, `skills_dir`.
 #' @return The settings, as a list.
 #' @export
@@ -44,8 +45,9 @@ chat_config <- function() {
   cfg$web <- isTRUE(as.logical(cfg$web))
   cfg$budget_usd <- suppressWarnings(as.numeric(cfg$budget_usd))
   if (!length(cfg$budget_usd) || is.na(cfg$budget_usd)) cfg$budget_usd <- chat_defaults$budget_usd
-  for (k in c("claude", "model", "mentor_plugin", "skills_dir"))
+  for (k in c("claude", "model", "effort", "mentor_plugin", "skills_dir"))
     cfg[[k]] <- as.character(cfg[[k]] %||% "")[1]
+  if (!cfg$effort %in% chat_efforts) cfg$effort <- ""
   cfg
 }
 
@@ -78,6 +80,8 @@ find_claude <- function(cfg = chat_config()) {
   hit <- cand[file.exists(cand)]
   if (length(hit)) norm_path(hit[1]) else ""
 }
+
+chat_efforts <- c("", "low", "medium", "high", "xhigh", "max")
 
 # ---- tools -------------------------------------------------------------------
 
@@ -141,6 +145,7 @@ chat_args <- function(cfg, session_id = NULL, extra = character(),
     if (is.finite(cfg$budget_usd) && cfg$budget_usd > 0)
       c("--max-budget-usd", format(cfg$budget_usd)),
     if (nzchar(cfg$model)) c("--model", cfg$model),
+    if (nzchar(cfg$effort %||% "")) c("--effort", cfg$effort),
     unlist(lapply(plugin_dirs, function(d) c("--plugin-dir", d))),
     if (!is.null(session_id) && nzchar(session_id)) c("--resume", session_id))
 }
@@ -258,7 +263,7 @@ chat_send <- function(path, prompt, extra = character(), cfg = chat_config()) {
   meta <- list(turn = turn, prompt = prompt, extra = as.list(extra),
                started = format(Sys.time(), "%Y-%m-%d %H:%M:%S"),
                status = "running", session_in = st$session_id,
-               cost_before = st$cost_total %||% 0, model = cfg$model)
+               cost_before = st$cost_total %||% 0, model = cfg$model, effort = cfg$effort)
   write_json_file(meta, f$meta)
 
   args <- chat_args(cfg, st$session_id, extra, chat_plugin_dirs(cfg))
@@ -324,6 +329,8 @@ chat_finish <- function(path, dir, turn, status = NULL) {
   meta$subtype <- res$subtype
   meta$duration_s <- if (!is.null(res$duration_ms)) round(res$duration_ms / 1000) else NULL
   meta$context <- ev$context
+  meta$model_used <- ev$model
+  meta$window <- ev$window
   meta$denials <- lapply(res$permission_denials %||% list(), function(d) list(
     tool = d$tool_name %||% "", what = tool_summary(d$tool_name %||% "", d$tool_input %||% list(), path),
     rule = denial_rule(d$tool_name %||% "", d$tool_input %||% list())))
@@ -347,6 +354,10 @@ chat_finish <- function(path, dir, turn, status = NULL) {
   }
   if (!is.null(meta$cost_total)) st$cost_total <- meta$cost_total
   if (!is.null(ev$context)) st$context <- ev$context
+  if (!is.null(ev$model)) st$model <- ev$model
+  if (!is.null(ev$window)) st$window <- ev$window
+  if (!is.null(ev$skills)) st$skills <- as.list(ev$skills)
+  st$effort <- meta$effort
   st$turns <- (st$turns %||% 0) + 1
   write_json_file(st, file.path(dir, "chat.json"))
   if (identical(th_state$runs[[dir]]$turn, turn)) th_state$runs[[dir]] <- NULL
@@ -357,7 +368,8 @@ chat_finish <- function(path, dir, turn, status = NULL) {
 
 # The events of one turn: Claude's text, the tools it used, and the result.
 parse_stream <- function(file) {
-  out <- list(events = list(), result = NULL, session_id = NULL, context = NULL)
+  out <- list(events = list(), result = NULL, session_id = NULL, context = NULL,
+              model = NULL, window = NULL, skills = NULL)
   if (!file.exists(file)) return(out)
   lines <- tryCatch(read_lines_utf8(file), error = function(e) character())
   for (l in lines[nzchar(lines)]) {
@@ -365,6 +377,8 @@ parse_stream <- function(file) {
     if (is.null(d)) next   # a line still being written
     if (identical(d$type, "system") && identical(d$subtype, "init")) {
       out$session_id <- d$session_id
+      out$model <- d$model
+      out$skills <- unlist(d$skills %||% d$slash_commands)
     } else if (identical(d$type, "assistant")) {
       u <- d$message$usage
       if (!is.null(u)) out$context <- sum(unlist(u[c("input_tokens", "cache_read_input_tokens",
@@ -378,6 +392,11 @@ parse_stream <- function(file) {
       }
     } else if (identical(d$type, "result")) {
       out$result <- d
+      mu <- d$modelUsage
+      if (length(mu)) {
+        k <- if (!is.null(out$model) && out$model %in% names(mu)) out$model else names(mu)[1]
+        out$window <- mu[[k]]$contextWindow
+      }
     }
   }
   out
@@ -611,4 +630,52 @@ local_request <- function(req) {
   origin <- tolower(req$HTTP_ORIGIN %||% "")
   ok_origin <- !nzchar(origin) || identical(origin, paste0("http://", host))
   ok_host && ok_origin
+}
+
+# "claude-opus-5-5" or "claude-sonnet-4-5-20250929" -> "Opus 5.5", "Sonnet 4.5"
+model_label <- function(id) {
+  if (is.null(id) || !nzchar(id)) return("")
+  x <- sub("\\[.*$", "", sub("^claude-", "", id))
+  x <- sub("-\\d{8}$", "", x)
+  p <- strsplit(x, "-", fixed = TRUE)[[1]]
+  if (length(p) < 2 || !grepl("^[a-z]+$", p[1])) return(id)
+  paste(paste0(toupper(substr(p[1], 1, 1)), substr(p[1], 2, nchar(p[1]))), paste(p[-1], collapse = "."))
+}
+
+# ---- carrying on in a terminal -----------------------------------------------
+
+# The line that carries the conversation on in an ordinary Claude Code
+# session, in the project folder
+terminal_command <- function(path, session_id = NULL, claude = "claude",
+                             windows = .Platform$OS.type == "windows") {
+  resume <- if (!is.null(session_id) && nzchar(session_id) && grepl("^[A-Za-z0-9-]+$", session_id))
+    paste(" --resume", session_id) else ""
+  if (windows) sprintf('cd /d "%s" && "%s"%s', gsub("/", "\\\\", path), gsub("/", "\\\\", claude), resume)
+  else sprintf("cd %s && %s%s", shQuote(path), shQuote(claude), resume)
+}
+
+# Open a terminal window that runs that line. Returns "" or what went wrong.
+open_terminal <- function(path, session_id = NULL, claude = find_claude()) {
+  if (!nzchar(claude)) claude <- "claude"
+  line <- terminal_command(path, session_id, claude)
+  r <- tryCatch({
+    if (.Platform$OS.type == "windows") {
+      processx::process$new("cmd.exe", c("/c", "start", "\"\"", "cmd.exe", "/k", line),
+                            cleanup = FALSE)
+    } else if (Sys.info()[["sysname"]] == "Darwin") {
+      f <- file.path(th_home(), "open-in-terminal.command")
+      writeLines(c("#!/bin/sh", line), f)
+      Sys.chmod(f, "755")
+      processx::run("open", c("-a", "Terminal", f))
+    } else {
+      sh <- paste(line, "; exec $SHELL")
+      cand <- list(c("x-terminal-emulator", "-e"), c("gnome-terminal", "--"),
+                   c("konsole", "-e"), c("xterm", "-e"))
+      hit <- Filter(function(x) nzchar(Sys.which(x[1])), cand)
+      if (!length(hit)) stop("no terminal program found")
+      processx::process$new(hit[[1]][1], c(hit[[1]][-1], "sh", "-c", sh), cleanup = FALSE)
+    }
+    ""
+  }, error = function(e) conditionMessage(e))
+  r
 }
