@@ -203,9 +203,8 @@ treehouse_check <- function() {
   claude <- tryCatch(find_claude(), error = function(e) "")
   quarto <- tryCatch(quarto_bin(), error = function(e) "")
   cfg <- tryCatch(chat_config(), error = function(e) chat_defaults)
-  skills <- path.expand(cfg$skills_dir %||% "~/.claude/skills")
-  mentor <- file.exists(file.path(skills, "mentor", "SKILL.md")) ||
-    (nzchar(cfg$mentor_plugin %||% "") && dir.exists(path.expand(cfg$mentor_plugin)))
+  found <- mentor_found(cfg)
+  mentor <- nzchar(found[["kind"]])
   rows <- list(
     list("R", TRUE, as.character(getRversion())),
     list("treehouse", TRUE, paste0(utils::packageVersion("treehouse"), "\uff08\u66f4\u65b0\uff1a",
@@ -216,8 +215,9 @@ treehouse_check <- function() {
       "\uff0c\u518d\u57f7\u884c\u4e00\u6b21 claude \u767b\u5165")),
     list("Quarto\uff08\u7d44\u88dd Word\uff09", nzchar(quarto), if (nzchar(quarto)) quarto else
       "\u6c92\u627e\u5230\u3002\u5230 https://quarto.org/docs/get-started/ \u4e0b\u8f09\u5b89\u88dd"),
-    list("mentor skills", mentor, if (mentor) skills else
-      "\u6c92\u627e\u5230\u3002\u7167 https://github.com/jiewenTsai/mentor-skill \u7684\u8aaa\u660e\u5b89\u88dd"))
+    list("mentor skills", mentor, if (mentor) paste0(found[["path"]],
+      if (found[["kind"]] == "plugin") "\uff08\u5916\u639b\uff09") else
+      "\u6c92\u627e\u5230\u3002\u5728 R \u88e1\u57f7\u884c treehouse::treehouse_install_mentor() \u5b89\u88dd"))
   out <- data.frame(item = vapply(rows, `[[`, "", 1), ok = vapply(rows, `[[`, TRUE, 2),
                     note = vapply(rows, `[[`, "", 3), stringsAsFactors = FALSE)
   th_say("== \u6aa2\u67e5\u9019\u53f0\u96fb\u8166")

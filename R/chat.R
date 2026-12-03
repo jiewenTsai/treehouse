@@ -149,6 +149,11 @@ prepare_skill_plugin <- function(cfg) {
 
 chat_plugin_dirs <- function(cfg) {
   mp <- path.expand(cfg$mentor_plugin %||% "")
+  # a mentor installed with /plugin install, when the skills folder has none
+  if (!nzchar(mp) && !file.exists(file.path(path.expand(cfg$skills_dir %||% ""), "mentor", "SKILL.md"))) {
+    mp <- find_mentor_plugin()
+    cfg$mentor_plugin <- mp
+  }
   c(if (nzchar(mp) && dir.exists(file.path(mp, ".claude-plugin"))) norm_path(mp),
     prepare_skill_plugin(cfg))
 }

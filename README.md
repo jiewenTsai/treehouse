@@ -1,7 +1,7 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.16.0, for the
+mentor skills in Claude Code. Version 0.16.1, for the
 file format of mentor 8.1 (WITHDRAW lines from 8.1.2, the adversarial report from 8.2,
 the writing language and returned Word from 8.4).
 
@@ -20,7 +20,8 @@ through `kit_brand()`.
 
 One line. It installs R when R is missing or too old, then treehouse and
 the packages it needs, puts two shortcuts on the desktop (**treehouse**
-opens the app; **treehouse 更新** updates it) and checks the computer for
+opens the app; **treehouse 更新** updates it), installs the mentor skills
+into `~/.claude/skills` when none are found, and checks the computer for
 Claude Code, Quarto and the mentor skills. Running it again is safe.
 
 **Windows**: open PowerShell (Win+X) and paste
@@ -65,6 +66,12 @@ or choose it at install time: `Sys.setenv(TREEHOUSE_CHANNEL = "main")` in R
 before `source()`, `$env:TREEHOUSE_CHANNEL = 'main'` in PowerShell before
 `irm`, or `... | TREEHOUSE_CHANNEL=main bash` on macOS and Ubuntu. The
 choice is kept in `~/.treehouse/channel`.
+
+A mentor installed with `/plugin install` is found too, and the chat
+passes it to Claude. `treehouse::treehouse_install_mentor()` installs or
+updates the mentor skills from GitHub (old copies go to
+`~/.treehouse/backup/`); the update shortcut updates them as well when
+treehouse installed them.
 
 `treehouse::treehouse_check()` prints the check again;
 `treehouse::treehouse_shortcuts()` makes the shortcuts again (after

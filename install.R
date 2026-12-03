@@ -18,7 +18,9 @@
 #    Package Manager on Windows and Ubuntu), then treehouse itself; skipped
 #    when the installed treehouse is as new;
 # 3. puts two shortcuts on the desktop: one starts treehouse, one updates it;
-# 4. checks this computer: R, treehouse, Claude Code, Quarto, mentor skills.
+# 4. installs the mentor skills into ~/.claude/skills when none are found,
+#    and updates them when this installer put them there;
+# 5. checks this computer: R, treehouse, Claude Code, Quarto, mentor skills.
 #
 # windows/install.ps1 (Windows) and unix/install.sh (macOS, Ubuntu) also
 # install R first, then run this file.
@@ -28,6 +30,7 @@
 #   TREEHOUSE_TARBALL     a local .tar.gz (or URL) to install instead of GitHub
 #   TREEHOUSE_FORCE=1     install even when the installed version is as new
 #   TREEHOUSE_SHORTCUTS   the folder for the shortcuts ("none": no shortcuts)
+#   TREEHOUSE_MENTOR=none do not install or update the mentor skills
 #   TREEHOUSE_REPO, TREEHOUSE_CRAN   package repositories
 local({
   gh <- "jiewenTsai/treehouse"
@@ -108,7 +111,8 @@ local({
   }
 
   # 2. treehouse and the packages it needs
-  say("== 1/3 \u5b89\u88dd treehouse\uff08", label, "\uff1b\u7b2c\u4e00\u6b21\u7d04 2-5 \u5206\u9418\uff0c\u8acb\u4e0d\u8981\u95dc\u6389 R\uff09")
+  say("== 1/4 \u5b89\u88dd treehouse\uff08", label, "\uff1b\u7b2c\u4e00\u6b21\u7d04 2-5 \u5206\u9418\uff0c\u8acb\u4e0d\u8981\u95dc\u6389 R\uff09")
+  say("   \u4e0b\u8f09 treehouse\u2026")
   src <- file.path(tempdir(), "treehouse-src.tar.gz")
   if (!fetch(tarball, src))
     stop("\u4e0b\u8f09\u4e0d\u5230 treehouse\uff08", tarball, "\uff09\u3002\u6aa2\u67e5\u7db2\u8def\u5f8c\u518d\u8cbc\u4e00\u6b21\u3002", call. = FALSE)
@@ -154,16 +158,24 @@ local({
     say("   \u2714 treehouse ", now)
   }
 
-  # 3. Shortcuts, 4. the check; in a new R, so the new version is used
+  # Shortcuts, mentor skills, the check; in a new R, so the new version is used
   rscript <- file.path(R.home("bin"), if (.Platform$OS.type == "windows") "Rscript.exe" else "Rscript")
   where <- Sys.getenv("TREEHOUSE_SHORTCUTS", "")
   run <- function(expr) system2(rscript, c("-e", shQuote(expr)))
   if (!identical(where, "none")) {
-    say("== 2/3 \u684c\u9762\u6377\u5f91")
+    say("== 2/4 \u684c\u9762\u6377\u5f91")
     run(if (nzchar(where)) sprintf("treehouse::treehouse_shortcuts(%s)", deparse(where)) else
       "treehouse::treehouse_shortcuts()")
   }
-  say("== 3/3 \u6aa2\u67e5\u9019\u53f0\u96fb\u8166")
+  if (!identical(Sys.getenv("TREEHOUSE_MENTOR"), "none")) {
+    say("== 3/4 mentor skills")
+    # installed when missing; updated when treehouse installed them before
+    run(paste("f <- treehouse:::mentor_found();",
+      "if (!nzchar(f[['kind']]) || file.exists(treehouse:::th_mentor_mark()))",
+      "treehouse::treehouse_install_mentor() else",
+      "message('   ', f[['path']], ' (\\u5df2\\u7d93\\u88dd\\u597d\\u4e86)')"))
+  }
+  say("== 4/4 \u6aa2\u67e5\u9019\u53f0\u96fb\u8166")
   run("invisible(treehouse::treehouse_check())")
   say("\u66f4\u65b0\u7684\u7248\u672c\uff1a", asked,
       if (asked == "release") "\uff08\u767c\u5e03\u7684\u7248\u672c\uff09" else "\uff08main \u5206\u652f\uff0c\u6bcf\u6b21\u63a8\u9001\u90fd\u6703\u66f4\u65b0\uff09")
