@@ -124,6 +124,14 @@ test_that("a turn runs, is recorded, and reports what changed", {
   expect_false("--resume" %in% readLines(file.path(s$proj, "fake-args.txt")))
   expect_equal(m4$cost, 0.5)
   expect_true(grepl("\u65b0\u5c0d\u8a71", as.character(turn_ui(s$proj, dir, t4))))
+  # going back (a failed gate) keeps the conversation and its furthest phase
+  st <- chat_state(dir); expect_equal(st$phase, current_tab(read_project(s$proj)))
+  st$phase <- "p3"; write_json_file(st, file.path(dir, "chat.json"))
+  t6 <- chat_send(s$proj, "a gate failed")
+  wait_turn(s$proj)
+  expect_false(isTRUE(read_json_file(turn_files(dir, t6)$meta)$new_phase))
+  expect_true("--resume" %in% readLines(file.path(s$proj, "fake-args.txt")))
+  expect_equal(chat_state(dir)$phase, "p3")
   # the same phase keeps it; turned off, a new phase keeps it too
   expect_false(isTRUE(read_json_file(turn_files(dir, t3)$meta)$new_phase))
   set_chat_config(phase_chat = FALSE)

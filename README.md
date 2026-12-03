@@ -209,7 +209,8 @@ What is said there does not show in the panel; the files it changes do.
   settings, and copies of the skills in `~/.claude/skills`.
 - A new phase starts a new conversation: the first message sent after the
   project moves to the next phase does not resume the old session, and
-  Claude picks up from plan.md, log.md and tests.md. A long conversation
+  Claude picks up from plan.md, log.md and tests.md. A failed gate that
+  sends the project back keeps the conversation. A long conversation
   costs more each turn, and the files hold what the next phase needs. Turn
   it off with `set_chat_config(phase_chat = FALSE)`.
 - The gate steps ask Claude to run mentor-testing in a subagent on Sonnet,

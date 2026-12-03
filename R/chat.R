@@ -221,6 +221,8 @@ write_json_file <- function(x, f) {
                                 pretty = TRUE), f)
 }
 
+phase_rank <- function(tab) match(tab, c("start", "p1", "p2", "p3"), nomatch = 0L)
+
 chat_state <- function(dir) read_json_file(file.path(dir, "chat.json"),
   list(session_id = NULL, cost_total = 0, context = 0, turns = 0))
 
@@ -297,10 +299,12 @@ chat_send <- function(path, prompt, extra = character(), cfg = chat_config()) {
 
   st <- chat_state(dir)
   p0 <- tryCatch(read_project(path), error = function(e) NULL)
-  # a new phase starts a new conversation; the files carry what came before
+  # moving on to a later phase starts a new conversation; the files carry
+  # what came before. A failed gate that sends the project back keeps the
+  # conversation, since the fix needs what was just said.
   phase <- if (!is.null(p0) && identical(p0$state, "ok")) unname(current_tab(p0))
   new_phase <- isTRUE(cfg$phase_chat) && !is.null(st$session_id) && !is.null(phase) &&
-    !is.null(st$phase) && !identical(st$phase, phase)
+    !is.null(st$phase) && phase_rank(phase) > phase_rank(st$phase)
   if (new_phase) {
     st <- list(session_id = NULL, cost_total = 0, context = 0, turns = 0)
     write_json_file(st, file.path(dir, "chat.json"))
@@ -407,7 +411,9 @@ chat_finish <- function(path, dir, turn, status = NULL) {
     st$session_id <- meta$session_out
   }
   if (!is.null(meta$cost_total)) st$cost_total <- meta$cost_total
-  if (!is.null(meta$phase)) st$phase <- meta$phase
+  # the furthest phase this conversation has reached
+  if (!is.null(meta$phase) && (is.null(st$phase) || isTRUE(meta$new_phase) ||
+      phase_rank(meta$phase) > phase_rank(st$phase))) st$phase <- meta$phase
   if (!is.null(ev$context)) st$context <- ev$context
   if (!is.null(ev$model)) st$model <- ev$model
   if (!is.null(ev$window)) st$window <- ev$window
