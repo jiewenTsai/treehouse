@@ -193,7 +193,8 @@ local function is_caption(blk)
   return false
 end
 
-local function rebuild_float(d)
+-- in_text: the float stays where it is, without a page break
+local function rebuild_float(d, in_text)
   local label, title, body = {}, {}, {}
   for _, blk in ipairs(d.content) do
     if is_caption(blk) and #label == 0 then
@@ -216,8 +217,10 @@ local function rebuild_float(d)
       body[#body + 1] = blk
     end
   end
-  local out = { PAGE }
-  if #label > 0 then out[#out + 1] = styled("FloatLabel", { pandoc.Strong(label) }) end
+  local out = in_text and {} or { PAGE }
+  if #label > 0 then
+    out[#out + 1] = styled(in_text and "FloatLabelText" or "FloatLabel", { pandoc.Strong(label) })
+  end
   if #title > 0 then out[#out + 1] = styled("FloatTitle", title) end
   for _, blk in ipairs(body) do out[#out + 1] = fit_images(blk) end
   return out
@@ -232,6 +235,75 @@ local function is_refs_heading(b)
   if b.t ~= "Header" or b.level ~= 1 then return false end
   local s = stringify(b.content)
   return b.identifier == "references" or s == "參考文獻" or s == "References"
+end
+
+-- The figure and table ids a block refers to, in order.
+local function mentions(b)
+  local ids = {}
+  pandoc.Blocks({ b }):walk({ Link = function(l)
+    local id = l.target:match("^#(fig%-.+)") or l.target:match("^#(tbl%-.+)")
+    if id then ids[#ids + 1] = id end
+  end })
+  return ids
+end
+
+-- Puts each float right after the block that first refers to it; a float
+-- nobody refers to stays where it was. find(b) gives the float Div inside a
+-- block or nil; build(d, b) gives the blocks to put in its place.
+local function place_in_text(blocks, find, build)
+  local rest, floats, home, order = {}, {}, {}, {}
+  for _, b in ipairs(blocks) do
+    local d = find(b)
+    if d and d.identifier ~= "" then
+      floats[d.identifier] = build(d, b)
+      home[d.identifier] = #rest
+      order[#order + 1] = d.identifier
+    else
+      rest[#rest + 1] = b
+    end
+  end
+  if #order == 0 then return blocks end
+  local after, placed = {}, {}
+  local function put(j, id)
+    after[j] = after[j] or {}
+    table.insert(after[j], id)
+    placed[id] = true
+  end
+  for j, b in ipairs(rest) do
+    for _, id in ipairs(mentions(b)) do
+      if floats[id] and not placed[id] then put(j, id) end
+    end
+  end
+  for _, id in ipairs(order) do
+    if not placed[id] then put(home[id], id) end
+  end
+  local out = {}
+  local function emit(j)
+    for _, id in ipairs(after[j] or {}) do
+      for _, x in ipairs(floats[id]) do out[#out + 1] = x end
+    end
+  end
+  emit(0)
+  for j, b in ipairs(rest) do
+    out[#out + 1] = b
+    emit(j)
+  end
+  return out
+end
+
+-- floatsintext: true (the apaquarto option): each float after the paragraph
+-- that first refers to it; otherwise all go before the references, one per page
+local function floats_in_text(blocks)
+  -- without the empty paragraph Quarto leaves after each float
+  local kept = {}
+  for i, b in ipairs(blocks) do
+    if not (is_spacer(b) and i > 1 and float_div(blocks[i - 1])) then kept[#kept + 1] = b end
+  end
+  return place_in_text(kept, float_div, function(d, b)
+    local out = rebuild_float(d, true)
+    out[#out + 1] = pandoc.Para({})
+    return out
+  end)
 end
 
 local function move_floats(blocks)
@@ -344,12 +416,17 @@ end
 function Pandoc(doc)
   doc = do_citations(doc)
   doc = doc:walk({ Inlines = tidy_spaces })
+  local blocks = number_headings(doc.blocks)
+  local fit = doc.meta.floatsintext
+  if fit == true or (fit and stringify(fit) == "true") then
+    blocks = floats_in_text(blocks)
+  else
+    blocks = move_floats(blocks)
+  end
   -- cross-references to figures and tables as plain text, not links
-  doc = doc:walk({ Link = function(l)
+  blocks = pandoc.Blocks(blocks):walk({ Link = function(l)
     if l.target:match("^#fig%-") or l.target:match("^#tbl%-") then return l.content end
   end })
-  local blocks = number_headings(doc.blocks)
-  blocks = move_floats(blocks)
   local front, back = front_back(doc)
   local all = {}
   for _, b in ipairs(front) do all[#all + 1] = b end

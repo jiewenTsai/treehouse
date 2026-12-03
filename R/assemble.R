@@ -4,19 +4,25 @@
 #' with Quarto, so the project folder is not touched. The format follows
 #' main.qmd (see [word_format()]): a Chinese manuscript (`lang: zh-...`) gets
 #' the layout of the Bulletin of Educational Psychology; otherwise apaquarto
-#' when main.qmd asks for it, else plain Word. Every figure and table starts
-#' a new page.
+#' when main.qmd asks for it, else plain Word. Figures and tables go one per
+#' page (before the references for Chinese, after them for apaquarto) or stay
+#' in the text, as `floats` says.
 #' @param path Project folder.
 #' @param outfile Where to write the .docx.
 #' @param bin Path to quarto.
+#' @param floats "pages" (one figure or table per page) or "text" (in the
+#'   text, where it is first mentioned). NULL follows main.qmd: the
+#'   apaquarto option `floatsintext: true` means "text". See [word_floats()].
 #' @return A list: the format, the problems Quarto reported (character) and
 #'   the log.
 #' @export
-assemble_word <- function(path, outfile, bin = quarto_bin()) {
+assemble_word <- function(path, outfile, bin = quarto_bin(), floats = NULL) {
   main <- file.path(path, "paper", "main.qmd")
   if (!file.exists(main)) stop("\u9084\u6c92\u6709 paper/main.qmd\uff0c\u5f62\u6210\u671f\u7b2c 3 \u6b65\u624d\u6703\u5efa\u3002", call. = FALSE)
   if (!nzchar(bin)) stop("\u627e\u4e0d\u5230 Quarto\uff08\u88dd\u4e86 Positron\u3001RStudio \u6216 Quarto \u5c31\u6709\uff09\u3002", call. = FALSE)
   fmt <- word_format(main)
+  if (is.null(floats)) floats <- word_floats(main)
+  floats <- match.arg(floats, c("pages", "text"))
   if (fmt == "apaquarto" && !nzchar(apaquarto_version(path)))
     stop("\u9019\u500b\u5c08\u6848\u9084\u6c92\u6709 apaquarto\uff0c\u5148\u6309\u300c\u4e0b\u8f09 apaquarto\u300d\u3002", call. = FALSE)
 
@@ -33,7 +39,8 @@ assemble_word <- function(path, outfile, bin = quarto_bin()) {
 
   wd <- file.path(stage, "paper")
   old <- list.files(stage, "\\.docx$", recursive = TRUE)
-  r <- tryCatch(processx::run(bin, c("render", "main.qmd", "--to", to, "--metadata-file", meta),
+  r <- tryCatch(processx::run(bin, c("render", "main.qmd", "--to", to, "--metadata-file", meta,
+                                                 "-M", paste0("floatsintext:", tolower(floats == "text"))),
                               wd = wd, timeout = 600, error_on_status = FALSE),
                 error = function(e) list(status = -1, stdout = "", stderr = conditionMessage(e)))
   log <- strip_ansi(paste(r$stdout, r$stderr, sep = "\n"))
@@ -43,7 +50,7 @@ assemble_word <- function(path, outfile, bin = quarto_bin()) {
     stop("Quarto \u6c92\u6709\u7522\u751f Word\uff1a\n", paste(tail, collapse = "\n"), call. = FALSE)
   }
   file.copy(file.path(stage, docx[1]), outfile, overwrite = TRUE)
-  list(format = fmt, problems = render_problems(log), log = log)
+  list(format = fmt, floats = floats, problems = render_problems(log), log = log)
 }
 
 #' The Word format a manuscript asks for
@@ -60,6 +67,17 @@ word_format <- function(main) {
   fmt <- y$format
   names <- if (is.list(fmt)) names(fmt) else as.character(fmt)
   if ("apaquarto-docx" %in% names) "apaquarto" else "docx"
+}
+
+#' Where a manuscript puts its figures and tables
+#'
+#' "text" when main.qmd sets the apaquarto option `floatsintext: true`,
+#' else "pages" (one per page).
+#' @param main Path to main.qmd.
+#' @export
+word_floats <- function(main) {
+  v <- front_matter(main)$floatsintext
+  if (isTRUE(v) || identical(tolower(as.character(v))[1], "true")) "text" else "pages"
 }
 
 word_format_labels <- c(

@@ -6,7 +6,10 @@ Files that `assemble_word()` passes to Quarto. The format follows
 ## en: apaquarto
 
 `float-pages.lua` puts a page break before each figure and table, so each
-starts its own page after the references.
+starts its own page after the references (apaquarto already breaks after
+each one; no break is doubled). With `floatsintext: true` it instead
+moves each figure and table right after the paragraph that first refers
+to it, with no page break.
 
 ## zh: 教育心理學報中文稿
 
@@ -15,7 +18,10 @@ journal's submission rules and style guide (2024 revision):
 
 - `reference.docx`: A4; margins 2.54 cm top and bottom, 3.17 cm left and
   right; 12 pt PMingLiU (新細明體) for Chinese and Times New Roman for
-  English; single spacing; page numbers; title 20 pt bold, centred;
+  English; single spacing; page numbers at the top right; title 20 pt
+  bold, centred; tables with a line above and below the header row and
+  one at the bottom, no vertical lines (the journal does not say; this is
+  the APA table);
   headings bold, level 1 centred, levels 2 to 4 left.
 - `bep-zh.lua` (runs after Quarto):
   - first page: title, 摘要, 關鍵詞; last page: `title-en`,
@@ -23,7 +29,9 @@ journal's submission rules and style guide (2024 revision):
   - headings numbered by level: none, （一）, 1., （1） (level 4 runs
     into its paragraph and ends in 。);
   - figures and tables after the text and before the references, one per
-    page, with the number (bold) and the title on two lines above;
+    page, with the number (bold) and the title on two lines above; with
+    `floatsintext: true`, in the text instead, each right after the
+    paragraph that first refers to it (the 稿約 asks for 圖表配合正文出現);
   - citations: （林小雨、陳大川，2021）, 林小雨與陳大川（2021）,
     （林小雨等人，2021）, （Marsh-Ito & Delgado, 2020）, Marsh-Ito 與
     Delgado（2020）, Chinese items first inside one bracket; `p. 5` on a

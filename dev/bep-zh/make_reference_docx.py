@@ -57,6 +57,7 @@ STYLES = {
     "Heading4": style("Heading4", "heading 4", ppr(jc="left", before=50, keep=True, outline=3), rpr(bold=True)),
     "Heading4RunIn": style("Heading4RunIn", "Heading4RunIn", ppr(jc="left", before=50), rpr()),
     "FloatLabel": style("FloatLabel", "FloatLabel", ppr(jc="left", keep=True), rpr(bold=True)),
+    "FloatLabelText": style("FloatLabelText", "FloatLabelText", ppr(jc="left", before=100, keep=True), rpr(bold=True)),
     "FloatTitle": style("FloatTitle", "FloatTitle", ppr(jc="left", after=50, keep=True), rpr()),
     "FloatNote": style("FloatNote", "FloatNote", ppr(jc="left", before=50), rpr()),
     "Bibliography": style("Bibliography", "Bibliography", ppr(hanging=True), rpr()),
@@ -80,30 +81,43 @@ for sid, xml in STYLES.items():
     else:
         st = st.replace("</w:styles>", xml + "</w:styles>")
 st = st.replace('<w:basedOn w:val=""/>', "")
+# tables: three horizontal lines, no vertical lines
+LINE = '<w:{0} w:val="single" w:sz="{1}" w:space="0" w:color="000000"/>'
+table = ('<w:style w:type="table" w:default="1" w:styleId="Table">'
+         '<w:name w:val="Table"/><w:basedOn w:val="TableNormal"/><w:uiPriority w:val="59"/><w:qFormat/>'
+         '<w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblBorders>'
+         + LINE.format("top", 8) + LINE.format("bottom", 8) +
+         '<w:left w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/>'
+         '</w:tblBorders><w:tblCellMar><w:top w:w="29" w:type="dxa"/><w:left w:w="108" w:type="dxa"/>'
+         '<w:bottom w:w="29" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr>'
+         '<w:tblStylePr w:type="firstRow"><w:tcPr><w:tcBorders>' + LINE.format("bottom", 4) +
+         '</w:tcBorders><w:vAlign w:val="bottom"/></w:tcPr></w:tblStylePr></w:style>')
+tpat = re.compile(r'<w:style [^>]*w:styleId="Table".*?</w:style>', re.S)
+st = tpat.sub(lambda m: table, st, count=1) if tpat.search(st) else st.replace("</w:styles>", table + "</w:styles>")
 files["word/styles.xml"] = st.encode("utf-8")
 
-# page: A4, margins, a footer with the page number in the centre
-footer = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-          '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+# page: A4, margins, a header with the page number at the right
+header = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+          '<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
           'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-          '<w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
+          '<w:p><w:pPr><w:jc w:val="right"/></w:pPr>'
           '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
           '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
           '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r>'
-          '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>')
-files["word/footer1.xml"] = footer.encode("utf-8")
+          '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:hdr>')
+files["word/header1.xml"] = header.encode("utf-8")
 rels = files["word/_rels/document.xml.rels"].decode("utf-8")
 rels = rels.replace("</Relationships>",
-    '<Relationship Id="rIdThFooter1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>')
+    '<Relationship Id="rIdThHeader1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/></Relationships>')
 files["word/_rels/document.xml.rels"] = rels.encode("utf-8")
 ct = files["[Content_Types].xml"].decode("utf-8")
-if "footer1.xml" not in ct:
+if "header1.xml" not in ct:
     ct = ct.replace("</Types>",
-        '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>')
+        '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>')
 files["[Content_Types].xml"] = ct.encode("utf-8")
 
 doc = files["word/document.xml"].decode("utf-8")
-sect = ('<w:sectPr><w:footerReference w:type="default" r:id="rIdThFooter1"/>'
+sect = ('<w:sectPr><w:headerReference w:type="default" r:id="rIdThHeader1"/>'
         '<w:pgSz w:w="11906" w:h="16838"/>'
         '<w:pgMar w:top="1440" w:right="1797" w:bottom="1440" w:left="1797" '
         'w:header="851" w:footer="567" w:gutter="0"/></w:sectPr>')

@@ -19,6 +19,7 @@ export_ui <- function() {
     htmltools::p(class = "kit-hint",
       "\u7528 Quarto \u628a paper/main.qmd \u548c\u5b83 include \u7684\u6a94\u6848\u7d44\u6210\u4e00\u4efd Word\u3002\u5728\u66ab\u5b58\u8cc7\u6599\u593e\u88e1\u505a\uff0c\u5c08\u6848\u8cc7\u6599\u593e\u4e0d\u6703\u88ab\u6539\u52d5\u3002"),
     shiny::uiOutput("word_info"),
+    shiny::uiOutput("word_floats_ui"),
     shiny::downloadButton("word_docx", "\u7d44\u88dd\u4e26\u4e0b\u8f09 Word", class = "btn btn-sm btn-primary"),
     shiny::uiOutput("word_result"),
     htmltools::hr(),
@@ -77,10 +78,21 @@ export_server <- function(input, output, session, cur) {
         htmltools::tags$li(if (nzchar(v)) paste0("apaquarto ", v, "\uff08paper/_extensions\uff09")
                            else if (want_apa) htmltools::span(class = "th-warn", "\u26a0\ufe0f main.qmd \u8981\u7528 apaquarto\uff0c\u4f46\u9019\u500b\u5c08\u6848\u9084\u6c92\u6709\u3002")
                            else "apaquarto\uff1a\u9019\u4efd\u7a3f\u5b50\u7528\u4e0d\u5230"),
-        if (has_main) htmltools::tags$li(paste0("\u683c\u5f0f\uff1a", word_format_labels[[fmt]], "\u3002\u6bcf\u500b\u5716\u8868\u5404\u5360\u4e00\u9801\u3002")),
+        if (has_main) htmltools::tags$li(paste0("\u683c\u5f0f\uff1a", word_format_labels[[fmt]], "\u3002")),
         if (!has_main) htmltools::tags$li(class = "th-warn", "\u26a0\ufe0f \u9084\u6c92\u6709 paper/main.qmd\uff0c\u5f62\u6210\u671f\u7b2c 3 \u6b65\u624d\u6703\u5efa\u3002")),
       if (!nzchar(v) && nzchar(b) && ok && !identical(fmt, "bep-zh"))
         shiny::actionButton("apa_add", "\u4e0b\u8f09 apaquarto\uff08\u6700\u65b0\u7248\uff09", class = "btn btn-sm"))
+  })
+
+  # where figures and tables go; starts from main.qmd (floatsintext)
+  output$word_floats_ui <- shiny::renderUI({
+    p <- cur(); shiny::req(p$state == "ok")
+    main <- file.path(p$path, "paper", "main.qmd")
+    shiny::req(file.exists(main))
+    fmt <- word_format(main)
+    shiny::radioButtons("word_floats", "\u5716\u8868\u4f4d\u7f6e", width = "100%",
+      choiceNames = c(word_floats_labels(fmt), "\u653e\u5728\u6587\u4e2d\uff1a\u7b2c\u4e00\u6b21\u63d0\u5230\u5b83\u7684\u6bb5\u843d\u5f8c\u9762"),
+      choiceValues = c("pages", "text"), selected = word_floats(main))
   })
 
   shiny::observeEvent(input$apa_add, {
@@ -108,7 +120,8 @@ export_server <- function(input, output, session, cur) {
     content = function(file) {
       if (!ok) stop("only from this computer")
       p <- cur()
-      r <- tryCatch(assemble_word(p$path, file, bin()), error = function(e) e)
+      fl <- if (identical(input$word_floats, "text")) "text" else if (identical(input$word_floats, "pages")) "pages" else NULL
+      r <- tryCatch(assemble_word(p$path, file, bin(), floats = fl), error = function(e) e)
       if (inherits(r, "error")) {
         notify(conditionMessage(r), "error")
         stop(conditionMessage(r))
@@ -130,6 +143,14 @@ export_server <- function(input, output, session, cur) {
     },
     contentType = "application/zip"
   )
+}
+
+# the "one per page" choice, by format
+word_floats_labels <- function(fmt) {
+  switch(fmt,
+    "bep-zh" = "\u4e00\u9801\u4e00\u500b\uff0c\u653e\u5728\u53c3\u8003\u6587\u737b\u524d",
+    apaquarto = "\u4e00\u9801\u4e00\u500b\uff0c\u653e\u5728\u53c3\u8003\u6587\u737b\u5f8c",
+    "\u4e00\u9801\u4e00\u500b")
 }
 
 fmt_bytes <- function(x) {

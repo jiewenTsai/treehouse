@@ -17,6 +17,10 @@ test_that("QUARTO_PATH wins and the Word format is read from main.qmd", {
   f <- tempfile(fileext = ".qmd")
   writeLines(c("---", "title: x", "format:", "  docx: default", "---", "", "Text."), f)
   expect_equal(word_format(f), "docx")
+  # floats: one per page unless main.qmd sets floatsintext: true
+  expect_equal(word_floats(f), "pages")
+  writeLines(c("---", "title: x", "floatsintext: true", "---", "", "Text."), f)
+  expect_equal(word_floats(f), "text")
 })
 
 test_that("Quarto problems are listed one per line, without paths", {
@@ -117,4 +121,50 @@ test_that("a Chinese manuscript gets the journal's layout", {
   expect_true(any(grepl("\\[Lin, H.-Y.", tx)))
   expect_gte(lengths(regmatches(d$xml, gregexpr('w:type="page"', d$xml, fixed = TRUE))), 6)
   expect_true(grepl('w:w="11906"', d$xml, fixed = TRUE))
+  # page number top right; tables with three lines and no vertical ones
+  x <- tempfile(); zip::unzip(out, exdir = x)
+  hdr <- paste(readLines(file.path(x, "word", "header1.xml"), warn = FALSE), collapse = "")
+  expect_true(grepl('<w:jc w:val="right"/>', hdr, fixed = TRUE) && grepl("PAGE", hdr, fixed = TRUE))
+  sty <- paste(readLines(file.path(x, "word", "styles.xml"), warn = FALSE), collapse = "")
+  tbl <- regmatches(sty, regexpr('<w:style [^>]*w:styleId="Table".*?</w:style>', sty, perl = TRUE))
+  expect_true(grepl("<w:top [^>]*w:val=\"single\"", tbl) && grepl("<w:insideV w:val=\"nil\"", tbl))
+})
+
+double_break <- function(xml) grepl('w:type="page"\\s*/>\\s*</w:r>\\s*</w:p>\\s*<w:p>\\s*<w:r>\\s*<w:br w:type="page"', xml, perl = TRUE)
+
+test_that("floats can stay in the text, after their first mention", {
+  skip_on_cran()
+  bin <- quarto_bin()
+  skip_if(!nzchar(bin), "no quarto")
+  # Chinese: the figure and table right after the paragraph naming them
+  p <- copy_fixture("p4-zh")
+  out <- tempfile(fileext = ".docx")
+  r <- assemble_word(p, out, bin, floats = "text")
+  expect_equal(r$floats, "text")
+  tx <- docx_text(out)$text
+  first <- which(grepl("\uff08\u5716\u00a01\u3001\u8868\u00a01\uff09", tx))[1]
+  expect_equal(tx[first + 1], "\u5716\u00a01")
+  expect_lt(which(tx == "\u8868\u00a02")[1], which(tx == "\u53c3\u8003\u6587\u737b")[1])
+  # main.qmd's floatsintext is followed, and the app's choice wins over it
+  m <- file.path(p, "paper", "main.qmd")
+  writeLines(c("---", "floatsintext: true", readLines(m, encoding = "UTF-8")[-1]), m, useBytes = TRUE)
+  expect_equal(assemble_word(p, out, bin)$floats, "text")
+  assemble_word(p, out, bin, floats = "pages")
+  tx <- docx_text(out)$text
+  # one per page: after the discussion, before the references
+  expect_lt(which(tx == "\u8868\u00a02")[1], which(tx == "\u53c3\u8003\u6587\u737b")[1])
+  expect_gt(which(tx == "\u5716\u00a01")[1], which(grepl("^\u56db\u500b\u504f\u614b", tx))[1])
+
+  # apaquarto: the same, and one page per float has no blank pages
+  p <- copy_fixture("p3-form")
+  a <- add_apaquarto(p, bin)
+  skip_if(!a$ok, a$message)
+  assemble_word(p, out, bin, floats = "pages")
+  d <- docx_text(out)
+  expect_false(double_break(d$xml))
+  expect_gt(which(d$text == "Figure\u00a01")[1], which(d$text == "References")[1])
+  assemble_word(p, out, bin, floats = "text")
+  d <- docx_text(out)
+  expect_lt(which(d$text == "Figure\u00a01")[1], which(d$text == "References")[1])
+  expect_false(double_break(d$xml))
 })

@@ -1,7 +1,7 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.5.0, for the
+mentor skills in Claude Code. Version 0.6.0, for the
 file format of mentor 8.1 (WITHDRAW lines from 8.1.2).
 
 treehouse shows every project on one page: its phase, the 21-day countdown
@@ -150,22 +150,29 @@ The same tab assembles `paper/main.qmd` and the files it includes into
 a Word file (`assemble_word()`). It copies the project to a temporary
 folder and renders there with Quarto, so the project folder is not
 changed. Problems that Quarto reports (a missing citation, an image it
-could not read) are listed under the button. Every figure and table
-starts a new page.
+could not read) are listed under the button.
+
+Figures and tables go one per page (the default), or in the text, each
+right after the paragraph that first mentions it (`@fig-…`, `@tbl-…`).
+The choice starts from `main.qmd`: the apaquarto option
+`floatsintext: true` means in the text. The tab has a switch for each
+download, and it does not change `main.qmd`.
 
 The format follows `main.qmd` (`word_format()`):
 
 | `main.qmd` | Format |
 |---|---|
 | `lang: zh-TW` (any `zh`) | 教育心理學報中文稿 |
-| `format: apaquarto-docx` | APA 7 with apaquarto; figures and tables after the references |
+| `format: apaquarto-docx` | APA 7 with apaquarto; one per page goes after the references |
 | anything else | plain Word |
 
 A Chinese manuscript gets the journal's layout: A4, its margins, 12 pt
-新細明體 and Times New Roman, single spacing, page numbers; title,
+新細明體 and Times New Roman, single spacing, page numbers at the top
+right; tables with three horizontal lines and no vertical ones; title,
 摘要 and 關鍵詞 on the first page and the English title, Abstract and
 Keywords on the last; headings numbered （一）, 1., （1）; figures and
-tables before the references, one per page, number and title above;
+tables before the references, one per page, or in the text, with the
+number and title above;
 citations such as （林小雨、陳大川，2021） and 林小雨與陳大川（2021）;
 Chinese references first, by stroke count, each followed by its English
 version in [ ]. It needs these fields in `main.qmd`:
