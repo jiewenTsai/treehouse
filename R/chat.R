@@ -345,6 +345,7 @@ chat_finish <- function(path, dir, turn, status = NULL) {
     err <- tryCatch(utils::tail(read_lines_utf8(f$err), 8), error = function(e) character())
     meta$error <- paste(err, collapse = "\n")
   }
+  meta$login <- needs_login(c(meta$result_text, meta$error))
   before <- tryCatch(readRDS(f$before), error = function(e) NULL)
   if (!is.null(before)) {
     meta$files <- compare_snapshots(before$files, snapshot_files(path))
@@ -616,6 +617,22 @@ turn_ui <- function(path, dir, turn) {
     foot)
 }
 
+# Claude Code says so when it is not logged in, or the login has expired
+needs_login <- function(text) {
+  text <- paste(unlist(text), collapse = "\n")
+  grepl("not logged in|please run /login|invalid api key|authentication_error|oauth token has expired|login required",
+        text, ignore.case = TRUE)
+}
+
+login_hint_ui <- function() {
+  htmltools::div(class = "th-chat-denied",
+    htmltools::strong("Claude Code \u9084\u6c92\u767b\u5165\uff0c\u6216\u767b\u5165\u904e\u671f\u4e86"),
+    htmltools::p("treehouse \u7528\u7684\u662f\u9019\u53f0\u96fb\u8166\u4e0a\u7684 Claude Code\u3002\u6309\u4e0b\u9762\u7684\u6309\u9215\u6253\u958b\u7d42\u7aef\u6a5f\uff0c\u8f38\u5165 /login \u7167\u756b\u9762\u767b\u5165\uff0c\u767b\u5165\u5f8c\u56de\u4f86\u91cd\u9001\u9019\u4e00\u53e5\u3002"),
+    htmltools::tags$button(type = "button", class = "btn btn-sm btn-outline-warning",
+      onclick = "Shiny.setInputValue('chat_terminal', Math.random(), {priority: 'event'})",
+      "\u6253\u958b\u7d42\u7aef\u6a5f\u767b\u5165"))
+}
+
 turn_footer <- function(meta, turn) {
   if (identical(meta$status, "running")) return(NULL)
   st <- meta$status %||% "done"
@@ -630,6 +647,7 @@ turn_footer <- function(meta, turn) {
   den <- meta$denials %||% list()
   htmltools::div(class = "th-chat-foot",
     htmltools::div(class = paste("th-chat-status", paste0("th-st-", st)), line),
+    if (isTRUE(meta$login)) login_hint_ui(),
     if (!is.null(meta$error) && nzchar(meta$error))
       htmltools::tags$pre(class = "th-raw", meta$error),
     if (length(den)) htmltools::div(class = "th-chat-denied",

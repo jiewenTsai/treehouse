@@ -1,15 +1,16 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.10.0, for the
+mentor skills in Claude Code. Version 0.11.0, for the
 file format of mentor 8.1 (WITHDRAW lines from 8.1.2, the adversarial report from 8.2,
-the manuscript language from 8.3.2).
+the writing language and returned Word from 8.4).
 
 treehouse shows every project on one page: its phase, the 21-day countdown
 of phase 1, the decision point, the five gates and the one next action.
-Each project page opens with the three phases as steps, then draws the hypothesis tree with each leaf's state, lists
-the log, traces every figure to its data and script, and shows the cold-read
-and gate reports.
+Each project page opens with the flow from start to end, then lists the
+hypothesis tree with each leaf's state, shows the report, its tables and
+figures (each traced to its data and script), shows the draft itself in
+each language, and takes back the Word file you edited.
 
 The interface is built with [kitDesign](https://github.com/jiewenTsai/kitDesign)
 (its components, typeface and layout), with treehouse's own logo and colour
@@ -60,34 +61,71 @@ removes it from the list. treehouse never deletes a file.
 
 | File | Used for |
 |---|---|
-| `plan.md` | phase and start date, decision point, gate table, the tree (sub-claims, leaves, kill leaf, objects), the manuscript language |
+| `plan.md` | phase and start date, decision point, gate table, the tree (sub-claims, leaves, kill leaf, thresholds, objects), the writing language |
 | `status.yaml` | each leaf's state, the next action (written by mentor 8.1+) |
 | `log.md` | the log, and the lines that name each leaf; lines taken back by a WITHDRAW line are greyed out |
 | `figures/`, `report/figdata/` | figure tracing: data + script for a data figure, an editable source for a diagram |
-| `paper/` | the draft files, `adversarial-report.md`, `coldread-report.md`, `gates-report.md` |
+| `paper/` | the draft files and their translations, `adversarial-report.md`, `coldread-report.md`, `gates-report.md`, `returned/` |
 
 plan.md wins when it and status.yaml disagree; the app lists each
 disagreement on the project page.
 
-## The three phases
+## The flow
 
-Each project page starts with mentor's three phases, side by side, each a
-list of steps:
+Each project page starts with the flow, from creating the folder to
+removing the project from treehouse:
 
-| Phase | Steps |
+| Part | Steps |
 |---|---|
+| Start | create the folder; the idea: talk it over with Claude and choose a framing |
 | 1 Explore (up to 21 days) | plan (parent, diff, tree, thresholds); Gate 1; kill leaf and decision point; the other leaves, report and figures, Gate 2; pyramid, Gate 3 (frozen) |
-| 2 Form (1 day) | manuscript language; dots and skeleton read; paragraphs; adversarial pass; cold read and Gate 4; assemble Word |
-| 3 Refine (about a week) | you edit, Claude polishes; Gate 5 and submit |
+| 2 Form (1 day) | writing language; dots and skeleton read; paragraphs; adversarial pass; cold read and Gate 4; assemble Word |
+| 3 Refine (about a week) | you edit the Word file and hand it back, Claude merges and polishes; Gate 5 and submit |
+| End | archive, or remove the project from treehouse (the folder stays) |
 
 The tree comes before the figures: a figure is the result of a leaf.
 
-A step is ticked when the files show it is done (a gate passed in
-plan.md, a file in `paper/`). The first step not done is marked ▶ and its
-**執行** button is highlighted. Every step of the current phase has a button.
-It opens the chat panel and sends that step's request to Claude, who runs
-mentor. A step already done has **再做一次**. "Assemble Word" goes to the
-export tab instead, because treehouse makes the Word file itself.
+A step is ticked when the files show it is done (a top and a kill leaf in
+plan.md, a gate passed, a file in `paper/`). The first step not done is
+marked ▶ and its button is highlighted. **執行** opens the chat panel and
+sends that step's request to Claude, who runs mentor; a step already done
+has **再做一次**. The gates ask Claude to run mentor-testing in a subagent,
+a fresh context that sees only the project files. "The idea" only fills the
+chat box, for you to finish. "Assemble Word" goes to the export tab,
+"hand back" to the draft tab, and "End" opens the project dialog.
+
+A new project (**＋ 開新專案** on the home page) opens on its flow.
+
+## The hypothesis tree
+
+The tree is a list: the top, each sub-claim under it, each leaf under its
+claim. Every line has a light (not run, running, passed, failed,
+inconclusive, described, dropped), and a leaf shows its object (→ Figure
+1). A leaf opens to its full test, its threshold, its object, the log lines
+that name it, and two buttons: **跑這片** sends it to Claude, **改這片**
+fills the chat box for you to say what to change. A static picture of the
+tree is kept below the list as an overview.
+
+## Languages
+
+plan.md's `Writing language:` is the language the draft is written in
+(older projects: `Manuscript language:`). The output language is chosen
+when the Word file is made. The draft is `paper/main.qmd`; another
+language is a translation beside it, `paper/main.<code>.qmd` with its own
+parts (`<part>.<code>.qmd`), so both use the same figures, references and
+extensions. When one is missing, the export tab has a button that asks
+Claude for it. The draft tab can show either version.
+
+## Handing back the edited Word
+
+In phase 3 you edit the Word file. On the draft tab, choose it under
+**交回你改過的 Word**: treehouse saves it in `paper/returned/` with a time
+stamp and converts it to markdown beside it with Quarto's pandoc (tracked
+changes kept as marks). **請 Claude 併回稿子** then asks Claude to merge your
+edits into the qmd files; it stops on any edit that changes a claim, a
+number, a citation or the tree. Assemble a new Word file after that. This
+is the one place where treehouse writes into the project folder, and only
+when you hand a file back.
 
 ## Running for weeks
 
@@ -111,7 +149,13 @@ page loads nothing from the internet.
 ## Talking to Claude from treehouse
 
 The **和 Claude 對話** panel sends a message to Claude Code (`claude -p`) in
-the project folder, on your own Claude subscription. It is a side panel, not
+the project folder, on your own Claude subscription: it uses the Claude
+Code installed on this computer and its login, so there is no separate
+sign-in. On a new computer, run `claude` once in a terminal and log in (or
+set `ANTHROPIC_API_KEY`). When Claude Code is not logged in, the turn says
+so and has a button that opens a terminal for `/login`. Claude can read the
+skills' own reference files and templates, which sit outside the project
+folder. It is a side panel, not
 a tab: it sits on the left, and the round button at the bottom left opens it on any page, so the
 tree, the log or the paper stay in view while Claude works. On a wide
 screen the page makes room for it; on a narrow one it covers the page. ↔
@@ -216,10 +260,9 @@ The choice starts from `main.qmd`: the apaquarto option
 `floatsintext: true` means in the text. The tab has a switch for each
 download, and it does not change `main.qmd`.
 
-The format follows `main.qmd` (`word_format()`). The tab also shows the
-language that plan.md's `Manuscript language:` line names (set in phase 1
-with the target journal), and warns when `main.qmd`'s `lang` does not
-match it:
+The format follows the chosen main file (`word_format()`). The tab also
+shows plan.md's writing language and warns when `main.qmd`'s `lang` does
+not match it:
 
 | `main.qmd` | Format |
 |---|---|

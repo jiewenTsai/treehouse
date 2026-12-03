@@ -24,6 +24,9 @@ test_that("flow: p3 has its language and paragraphs, and waits on the adversaria
 test_that("flow: the language falls back to main.qmd, then to NA", {
   p <- read_project(fx("p4-zh"), today = today)
   expect_equal(manuscript_lang(p), "zh-TW")
+  # the older key still counts
+  p$plan$raw <- sub("^Writing language:", "Manuscript language:", p$plan$raw)
+  expect_equal(manuscript_lang(p), "zh-TW")
   p$plan$raw <- sub("^Manuscript language:.*$", "Manuscript language: [zh-TW / en]", p$plan$raw)
   expect_equal(manuscript_lang(p), "zh-TW")      # from paper/main.qmd
   p$path <- tempfile()
@@ -76,4 +79,46 @@ test_that("tree list: thresholds are parsed and the list and picture render", {
   html <- as.character(tree_list_ui(p))
   expect_match(html, "th-tl-leaf")
   expect_match(as.character(tree_svg(p)), "^<svg")
+})
+
+test_that("manuscript: reading view, tables, versions and the returned Word", {
+  path <- fx("p3-form")
+  md <- manuscript_markdown(path)
+  expect_match(md, "^# Parallel Analysis")
+  expect_match(md, "Abstract")
+  expect_false(grepl("\\{\\{<", md))
+  expect_false(grepl("<!--", md, fixed = TRUE))
+  expect_length(paper_tables(path), 2)
+  expect_true("results/summary.csv" %in% report_tables(path))
+  expect_false(any(grepl("^raw|/raw", report_tables(path))))
+  v <- manuscript_versions(path)
+  expect_equal(v$code, "en")
+  expect_match(translate_prompt("zh"), "main.zh.qmd")
+  expect_s3_class(csv_table(file.path(path, "report", "results", "summary.csv")), "shiny.tag")
+
+  # a translation beside the draft is a second version
+  tmp <- tempfile(); dir.create(file.path(tmp, "paper"), recursive = TRUE)
+  file.copy(file.path(path, "paper", "main.qmd"), file.path(tmp, "paper"))
+  writeLines(c("---", "title: x", "lang: zh-TW", "---", "", "zh"), file.path(tmp, "paper", "main.zh.qmd"))
+  v2 <- manuscript_versions(tmp)
+  expect_equal(v2$code, c("en", "zh"))
+  expect_equal(v2$original, c(TRUE, FALSE))
+
+  bin <- quarto_bin()
+  skip_if(!nzchar(bin), "no quarto")
+  src <- tempfile(fileext = ".md"); writeLines("Hello **edited** text.", src)
+  docx <- tempfile(fileext = ".docx")
+  processx::run(bin, c("pandoc", src, "-o", docx))
+  r <- return_docx(tmp, docx, "my edits.docx", bin)
+  expect_true(file.exists(file.path(tmp, r$docx)))
+  expect_match(r$docx, "^paper/returned/.*my-edits\\.docx$")
+  expect_match(paste(readLines(file.path(tmp, r$md)), collapse = " "), "edited")
+  expect_match(merge_prompt(r), "paper/returned/")
+  expect_error(return_docx(tmp, src, "notes.md", bin), "docx")
+})
+
+test_that("chat: a missing login is recognised", {
+  expect_true(needs_login("Invalid API key · Please run /login"))
+  expect_true(needs_login(c(NA, "Not logged in")))
+  expect_false(needs_login("All good"))
 })

@@ -13,11 +13,15 @@
 #' @param floats "pages" (one figure or table per page) or "text" (in the
 #'   text, where it is first mentioned). NULL follows main.qmd: the
 #'   apaquarto option `floatsintext: true` means "text". See [word_floats()].
+#' @param main The main file in paper/: main.qmd, or a translation such as
+#'   main.en.qmd (see [manuscript_versions()]).
 #' @return A list: the format, the problems Quarto reported (character) and
 #'   the log.
 #' @export
-assemble_word <- function(path, outfile, bin = quarto_bin(), floats = NULL) {
-  main <- file.path(path, "paper", "main.qmd")
+assemble_word <- function(path, outfile, bin = quarto_bin(), floats = NULL,
+                          main = "main.qmd") {
+  main_file <- main
+  main <- file.path(path, "paper", main_file)
   if (!file.exists(main)) stop("\u9084\u6c92\u6709 paper/main.qmd\uff0c\u5f62\u6210\u671f\u7b2c 3 \u6b65\u624d\u6703\u5efa\u3002", call. = FALSE)
   if (!nzchar(bin)) stop("\u627e\u4e0d\u5230 Quarto\uff08\u88dd\u4e86 Positron\u3001RStudio \u6216 Quarto \u5c31\u6709\uff09\u3002", call. = FALSE)
   fmt <- word_format(main)
@@ -39,7 +43,7 @@ assemble_word <- function(path, outfile, bin = quarto_bin(), floats = NULL) {
 
   wd <- file.path(stage, "paper")
   old <- list.files(stage, "\\.docx$", recursive = TRUE)
-  r <- tryCatch(processx::run(bin, c("render", "main.qmd", "--to", to, "--metadata-file", meta,
+  r <- tryCatch(processx::run(bin, c("render", main_file, "--to", to, "--metadata-file", meta,
                                                  "-M", paste0("floatsintext:", tolower(floats == "text"))),
                               wd = wd, timeout = 600, error_on_status = FALSE),
                 error = function(e) list(status = -1, stdout = "", stderr = conditionMessage(e)))

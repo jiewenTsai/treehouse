@@ -93,10 +93,9 @@ load_all_projects <- function() {
   ps
 }
 
-project_tabs <- c(tree = "\u5047\u8a2d\u6a39",
-                  log = "\u7d00\u9304", report = "\u5831\u544a\u8207\u5716",
+project_tabs <- c(tree = "\u5047\u8a2d\u6a39", report = "\u5831\u544a\u8207\u5716",
                   paper = "\u7a3f\u5b50", export = "\u6253\u5305\u532f\u51fa",
-                  plan = "plan.md")
+                  log = "\u7d00\u9304\u8207\u539f\u59cb\u6a94")
 
 app_ui <- function(request) {
   brand <- treehouse_brand()
@@ -115,6 +114,7 @@ app_ui <- function(request) {
     htmltools::tags$script(htmltools::HTML(flow_js)),
     htmltools::tags$style(htmltools::HTML(flow_css)),
     htmltools::tags$style(htmltools::HTML(tree_list_css)),
+    htmltools::tags$style(htmltools::HTML(manuscript_css)),
     kitDesign::kit_navgroups(list(
       kitDesign::kit_navgroup("\u7e3d\u89bd", c(home = "\u6240\u6709\u5c08\u6848")),
       kitDesign::kit_navgroup("\u9019\u500b\u5c08\u6848", project_tabs)
@@ -143,14 +143,25 @@ app_ui <- function(request) {
         kitDesign::kit_details_row(kitDesign::kit_detail(
           "\u6a39\u72c0\u5716\uff08\u7e3d\u89bd\uff09",
           htmltools::div(class = "th-tree th-tree-svg", shiny::uiOutput("tree_svg"))))),
-      shiny::tabPanel("\u7d00\u9304", value = "log",
+      shiny::tabPanel("\u5831\u544a\u8207\u5716", value = "report", shiny::uiOutput("report")),
+      shiny::tabPanel("\u7a3f\u5b50", value = "paper",
+        htmltools::h4("\u7a3f\u5b50"),
+        shiny::uiOutput("paper_versions"),
+        htmltools::div(class = "th-return",
+          htmltools::h5("\u4ea4\u56de\u4f60\u6539\u904e\u7684 Word"),
+          htmltools::p(class = "kit-hint",
+            "\u5728 Word \u88e1\u76f4\u63a5\u6539\uff08\u53ef\u4ee5\u958b\u8ffd\u8e64\u4fee\u8a02\uff09\uff0c\u5b58\u6a94\u5f8c\u5f9e\u9019\u88e1\u4ea4\u56de\u3002treehouse \u628a\u5b83\u5b58\u9032 paper/returned/\uff0c\u8f49\u4e00\u4efd\u6587\u5b57\u7248\uff0c\u518d\u8acb Claude \u5c0d\u7167\u4f75\u56de\u7a3f\u5b50\uff1b\u52d5\u5230\u4e3b\u5f35\u6216\u6578\u5b57\u7684\u5730\u65b9\u6703\u5148\u505c\u4e0b\u4f86\u554f\u4f60\u3002\u4f75\u597d\u4e4b\u5f8c\u5230\u300c\u6253\u5305\u532f\u51fa\u300d\u7d44\u4e00\u4efd\u65b0\u7684 Word\u3002"),
+          shiny::fileInput("return_docx", NULL, accept = ".docx", width = "420px",
+                           buttonLabel = "\u9078 Word \u6a94\u2026", placeholder = "\u9084\u6c92\u9078"),
+          shiny::uiOutput("return_result")),
+        shiny::uiOutput("paper")),
+      shiny::tabPanel("\u6253\u5305\u532f\u51fa", value = "export", export_ui()),
+      shiny::tabPanel("\u7d00\u9304\u8207\u539f\u59cb\u6a94", value = "log",
         htmltools::h4("\u7d00\u9304\uff08log.md\uff09"),
         htmltools::p(class = "kit-hint", "\u65b0\u7684\u5728\u4e0a\u9762\u3002\u53ef\u4ee5\u641c\u5c0b\u3002"),
-        DT::DTOutput("log_table")),
-      shiny::tabPanel("\u5831\u544a\u8207\u5716", value = "report", shiny::uiOutput("report")),
-      shiny::tabPanel("\u7a3f\u5b50", value = "paper", shiny::uiOutput("paper")),
-      shiny::tabPanel("\u6253\u5305\u532f\u51fa", value = "export", export_ui()),
-      shiny::tabPanel("plan.md", value = "plan", shiny::uiOutput("plan_raw"))
+        DT::DTOutput("log_table"),
+        kitDesign::kit_details_row(kitDesign::kit_detail("plan.md \u539f\u6587",
+          shiny::uiOutput("plan_raw"))))
     ),
     # Claude stays at the side of every page
     chat_ui()
@@ -528,6 +539,10 @@ app_server <- function(poll_ms) {
       p <- ok_cur()
       fig <- p$figures %||% trace_figures(p$path)
       files <- list.files(file.path(p$path, "report"), recursive = TRUE)
+      ptab <- paper_tables(p$path)
+      rtab <- report_tables(p$path)
+      mdf <- file.path(p$path, "report", c("derived.md", "CHECKS.md"))
+      mdf <- mdf[file.exists(mdf)]
       htmltools::tagList(
         htmltools::h4("\u5716"),
         htmltools::p(class = "kit-hint",
@@ -535,41 +550,90 @@ app_server <- function(poll_ms) {
         if (!nrow(fig)) htmltools::p(class = "kit-hint", "\u9084\u6c92\u6709\u5716\u3002") else
           # figures that cannot be traced come first
           lapply(order(fig$ok), function(i) figure_block(p$path, fig[i, ])),
+        htmltools::h4("\u8868"),
+        if (!length(ptab)) htmltools::p(class = "kit-hint", "\u7a3f\u5b50\u88e1\u9084\u6c92\u6709\u8868\uff08\u7b2c 2 \u671f\u5beb\u5728 paper/figures-tables.qmd\uff09\u3002")
+        else lapply(ptab, function(t) htmltools::div(class = "th-ptable",
+          htmltools::h5(if (nzchar(t$caption)) t$caption else t$file),
+          safe_markdown(t$md))),
+        htmltools::h4("\u5831\u544a"),
+        if (!length(mdf) && !length(rtab)) htmltools::p(class = "kit-hint", "report/ \u88e1\u9084\u6c92\u6709\u5831\u544a\u3002"),
         kitDesign::kit_details_row(
+          lapply(seq_along(mdf), function(i) kitDesign::kit_detail(
+            paste0("report/", basename(mdf[i])),
+            htmltools::div(class = "th-md", safe_markdown(paste(read_lines_utf8(mdf[i]), collapse = "\n"))),
+            open = i == 1)),
+          lapply(rtab, function(f) kitDesign::kit_detail(paste0("report/", f),
+            htmltools::div(class = "th-csv", csv_table(file.path(p$path, "report", f))))),
           kitDesign::kit_detail(sprintf("report/ \u88e1\u7684\u6a94\u6848\uff08%d \u500b\uff09", length(files)),
             if (!length(files)) htmltools::p("\u7a7a\u7684\u3002") else
               htmltools::tags$ul(lapply(files, htmltools::tags$li))))
       )
     })
 
+    # the draft in its languages
+    output$paper_versions <- shiny::renderUI({
+      p <- ok_cur(); v <- manuscript_versions(p$path)
+      if (nrow(v) < 2) return(NULL)
+      shiny::radioButtons("paper_main", "\u770b\u54ea\u4e00\u7248", inline = TRUE,
+        choiceNames = paste0(vapply(v$code, lang_name, ""), ifelse(v$original, "\uff08\u539f\u7a3f\uff09", "\uff08\u5c0d\u7167\u7a3f\uff09")),
+        choiceValues = v$file, selected = shiny::isolate(input$paper_main) %||% v$file[1])
+    })
+
     output$paper <- shiny::renderUI({
       p <- ok_cur()
       d <- file.path(p$path, "paper")
       files <- if (dir.exists(d)) list.files(d, recursive = TRUE) else character()
+      files <- files[!grepl("^_extensions/", files)]
       reps <- c(adversarial = "\u5c0d\u6297\u5831\u544a", coldread = "\u51b7\u8b80\u5831\u544a", gates = "\u95dc\u5361\u5831\u544a")
       paths <- file.path(d, paste0(names(reps), "-report.md"))
+      v <- manuscript_versions(p$path)
+      main <- if (!is.null(input$paper_main) && input$paper_main %in% v$file) input$paper_main else "main.qmd"
+      md <- manuscript_markdown(p$path, main)
       htmltools::tagList(
-        htmltools::h4("\u7a3f\u5b50"),
-        if (!length(files))
-          htmltools::p(class = "kit-hint", "paper/ \u662f\u7a7a\u7684\uff1a\u7b2c 2 \u671f\u9084\u6c92\u958b\u59cb\u3002")
-        else htmltools::tags$ul(lapply(files, htmltools::tags$li)),
         kitDesign::kit_details_row(lapply(which(file.exists(paths)), function(i)
           kitDesign::kit_detail(paste0(reps[[i]], "\uff08", basename(paths[i]), "\uff09"),
             # files written by Claude are shown as text: raw HTML is escaped
             # outside code (inside code, markdown escapes it itself)
-            safe_markdown(paste(read_lines_utf8(paths[i]), collapse = "\n")),
+            htmltools::div(class = "th-md", safe_markdown(paste(read_lines_utf8(paths[i]), collapse = "\n"))),
             # a failed gate opens its report
             open = names(reps)[i] == "gates" &&
-              any(vapply(p$plan$gates$state, gate_kind, "") == "fail"))))
+              any(vapply(p$plan$gates$state, gate_kind, "") == "fail")))),
+        htmltools::h5("\u7a3f\u5b50\u5167\u6587"),
+        if (is.na(md))
+          htmltools::p(class = "kit-hint", "\u9084\u6c92\u6709 paper/main.qmd\uff1a\u7b2c 2 \u671f\u5beb\u6bb5\u843d\u6642\u624d\u6703\u6709\u3002")
+        else htmltools::div(class = "th-manuscript", safe_markdown(md)),
+        kitDesign::kit_details_row(kitDesign::kit_detail(
+          sprintf("paper/ \u88e1\u7684\u6a94\u6848\uff08%d \u500b\uff09", length(files)),
+          if (!length(files)) htmltools::p("\u7a7a\u7684\u3002") else
+            htmltools::tags$ul(lapply(files, htmltools::tags$li))))
       )
+    })
+
+    # phase 3: the author's edited Word comes back, Claude merges it
+    returned <- shiny::reactiveVal(NULL)
+    shiny::observeEvent(input$return_docx, {
+      p <- cur(); shiny::req(p$state == "ok")
+      up <- input$return_docx
+      r <- tryCatch(return_docx(p$path, up$datapath, up$name),
+                    error = function(e) structure(conditionMessage(e), class = "th_err"))
+      if (inherits(r, "th_err")) return(notify(unclass(r), "error"))
+      returned(r)
+      notify(paste0("\u5df2\u5b58\u5230 ", r$docx))
+    })
+    output$return_result <- shiny::renderUI({
+      r <- returned(); shiny::req(r)
+      htmltools::div(
+        htmltools::p(paste0("\u5df2\u5b58\uff1a", r$docx,
+          if (is.na(r$md)) "\uff08\u8f49\u6587\u5b57\u7248\u5931\u6557\uff0cClaude \u6703\u76f4\u63a5\u8b80 Word\uff09" else paste0("\uff0c\u6587\u5b57\u7248\uff1a", r$md))),
+        htmltools::tags$button(type = "button", class = "btn btn-sm btn-primary th-step-btn",
+          `data-prompt` = merge_prompt(r), title = merge_prompt(r), "\u8acb Claude \u4f75\u56de\u7a3f\u5b50"))
     })
 
     output$plan_raw <- shiny::renderUI({
       p <- ok_cur()
-      htmltools::tagList(
-        htmltools::h4("plan.md \u539f\u6587"),
-        htmltools::pre(class = "th-raw", paste(p$plan$raw, collapse = "\n")))
+      htmltools::pre(class = "th-raw", paste(p$plan$raw, collapse = "\n"))
     })
+
   }
 }
 

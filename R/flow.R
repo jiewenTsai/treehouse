@@ -5,12 +5,14 @@
 # panel and sends the step's request to Claude, who runs mentor. The
 # assembly step only opens the export tab, where the Word file is made.
 
-# The manuscript's language: plan.md's "Manuscript language", else the
+# The writing language: plan.md's "Writing language", else the
 # lang of paper/main.qmd. NA when neither says.
 manuscript_lang <- function(p) {
-  x <- grep("^Manuscript language:", p$plan$raw %||% character(), value = TRUE)[1]
+  # "Writing language" since mentor 8.4; "Manuscript language" before
+  x <- grep("^(Writing|Manuscript) language:", p$plan$raw %||% character(), value = TRUE)[1]
   if (!is.na(x)) {
-    v <- trimws(sub("^Manuscript language:\\s*", "", x))
+    v <- trimws(sub("^(Writing|Manuscript) language:\\s*", "", x))
+    v <- trimws(sub("[ (\uff08].*$", "", v))
     if (nzchar(v) && !grepl("^\\[", v)) return(v)
   }
   q <- file.path(p$path, "paper", "main.qmd")
@@ -62,13 +64,13 @@ flow_steps <- function(p) {
       "\u8dd1\u95dc\u9375\u8449\u5b50\uff0c\u505a\u6c7a\u7b56\u9ede",
       "\u8dd1\u5176\u4ed6\u8449\u5b50\uff0c\u5831\u544a\u8207\u5716\uff0c\u95dc\u5361 2",
       "\u91d1\u5b57\u5854\u5927\u7db1\uff0c\u95dc\u5361 3\uff08\u51cd\u7d50\uff09",
-      paste0("\u7a3f\u4ef6\u8a9e\u8a00\uff1a", lang_label(lang)),
+      paste0("\u5beb\u4f5c\u8a9e\u8a00\uff1a", lang_label(lang)),
       "\u9ede\u53e5\uff08\u9aa8\u67b6\uff09\u8207\u9aa8\u67b6\u8b80",
       "\u5beb\u6bb5\u843d",
       "\u5c0d\u6297\u6aa2\u67e5",
       "\u51b7\u8b80\uff0c\u95dc\u5361 4",
       "\u7d44\u88dd Word",
-      "\u4f60\u6539\u7a3f\uff0cClaude \u6f64\u7a3f",
+      "\u4f60\u6539 Word\uff0c\u4ea4\u56de\u4f86\uff0cClaude \u4f75\u56de\u4e26\u6f64\u7a3f",
       "\u95dc\u5361 5\uff0c\u6295\u7a3f",
       "\u6295\u7a3f\u5f8c\u6536\u5c3e\uff1a\u5c01\u5b58\uff0c\u6216\u5f9e treehouse \u79fb\u9664"),
     done = c(TRUE, started, planned, ok("1"), decided, ok("2"), ok("3"),
@@ -79,24 +81,25 @@ flow_steps <- function(p) {
       "",
       "\u6211\u6709\u4e00\u500b\u7814\u7a76\u60f3\u6cd5\uff0c\u8acb\u7528 mentor-framing \u5e6b\u6211\u770b\u9019\u7b97\u4e0d\u7b97\u4e00\u7bc7\u8ad6\u6587\u3001\u8b80\u8005\u6703\u5e36\u8d70\u4ec0\u9ebc\uff1a",
       "\u7528 mentor \u505a\u7b2c 1 \u671f\u7684\u8a08\u756b\uff1a\u6bcd\u8ad6\u6587\u3001\u5dee\u7570\u3001\u5047\u8a2d\u6a39\u548c\u9580\u6abb\uff0c\u505a\u5230\u53ef\u4ee5\u8dd1\u95dc\u5361 1\u3002\u6bcf\u6b21\u6700\u591a\u554f\u6211\u4e09\u500b\u554f\u984c\u3002",
-      "\u8dd1\u95dc\u5361 1\u3002",
+      "\u7528\u4e00\u500b\u65b0\u7684\u4e0a\u4e0b\u6587\uff08subagent\uff09\u8dd1 mentor-testing\uff0c\u53ea\u7d66\u5b83\u8981\u6e2c\u7684\u6a94\u6848\uff0c\u4e0d\u7d66\u9019\u6bb5\u5c0d\u8a71\uff1b\u8dd1\u95dc\u5361 1\uff0c\u7d50\u679c\u5beb\u56de plan.md \u7684\u95dc\u5361\u8868\uff0c\u518d\u544a\u8a34\u6211\u54ea\u4e9b\u6c92\u904e\u3001\u8981\u88dc\u4ec0\u9ebc\u3002",
       "\u8dd1\u95dc\u9375\u8449\u5b50\uff1a\u5beb\u7a0b\u5f0f\u3001\u8dd1\u3001\u5c0d\u7167\u9580\u6abb\uff0c\u7136\u5f8c\u548c\u6211\u4e00\u8d77\u505a\u6c7a\u7b56\u9ede\uff08GO\u3001NARROW\u3001PIVOT\u3001STOP\uff09\u3002",
       "\u7167\u5047\u8a2d\u6a39\u8dd1\u5176\u4ed6\u8449\u5b50\uff0c\u7d50\u679c\u5beb\u9032\u5831\u544a\uff0c\u6bcf\u5f35\u5716\u9644\u8cc7\u6599\u548c\u7a0b\u5f0f\uff0c\u7136\u5f8c\u8dd1\u95dc\u5361 2\u3002",
       "\u628a\u5047\u8a2d\u6a39\u8f49\u6210\u91d1\u5b57\u5854\u5927\u7db1\u7d66\u6211\u770b\uff1b\u6211\u78ba\u8a8d\u5f8c\u8dd1\u95dc\u5361 3\uff0c\u51cd\u7d50\u3002",
-      "\u7a3f\u5b50\u8981\u7528\u4e2d\u6587\u9084\u662f\u82f1\u6587\uff1f\u4f9d\u6295\u7a3f\u671f\u520a\u554f\u6211\uff0c\u7136\u5f8c\u5728 plan.md \u5beb Manuscript language\u3002",
+      "\u554f\u6211\u7528\u54ea\u7a2e\u8a9e\u8a00\u5beb\u7a3f\uff08\u5beb\u4f5c\u8a9e\u8a00\uff0c\u53ef\u4ee5\u548c\u6295\u7a3f\u8a9e\u8a00\u4e0d\u540c\uff1b\u8f38\u51fa\u8a9e\u8a00\u7d44\u88dd Word \u6642\u518d\u9078\uff0c\u53e6\u4e00\u7a2e\u8a9e\u8a00\u7531\u4f60\u7ffb\u6210\u5c0d\u7167\u7a3f\uff09\uff0c\u5beb\u9032 plan.md \u7684 Writing language\u3002",
       "\u958b\u59cb\u7b2c 2 \u671f\uff1a\u5f9e\u51cd\u7d50\u7684\u91d1\u5b57\u5854\u5beb\u6bcf\u6bb5\u7684\u9ede\u53e5\u548c\u4f50\u8b49\uff08paper/dots.md\uff09\uff0c\u505a\u9aa8\u67b6\u8b80\uff0c\u628a\u7d50\u679c\u7d66\u6211\u770b\u3002",
       "\u7167\u9ede\u53e5\u5beb\u6bb5\u843d\uff1aresults\u3001method\u3001discussion\u3001introduction\u3001abstract\u3002\u7528 plan.md \u7684\u7a3f\u4ef6\u8a9e\u8a00\uff0cmain.qmd \u7684 lang \u7167\u5b83\u8a2d\u3002",
       "\u505a\u5c0d\u6297\u6aa2\u67e5\uff08\u6bcf\u500b\u89d2\u8272\u4e09\u6b21\u3001\u5404\u81ea\u65b0\u7684\u4e0a\u4e0b\u6587\uff09\uff0c\u5831\u544a\u5beb\u5728 paper/adversarial-report.md\uff0c\u8981\u6211\u6c7a\u5b9a\u7684\u5217\u51fa\u4f86\u3002",
-      "\u51b7\u8b80\u7a3f\u5b50\uff0c\u7136\u5f8c\u8dd1\u95dc\u5361 4\u3002",
+      "\u7528\u65b0\u7684\u4e0a\u4e0b\u6587\uff08subagent\uff09\u4ee5 mentor-coldread \u51b7\u8b80\u7a3f\u5b50\uff1b\u7136\u5f8c\u7528\u4e00\u500b\u65b0\u7684\u4e0a\u4e0b\u6587\uff08subagent\uff09\u8dd1 mentor-testing\uff0c\u53ea\u7d66\u5b83\u8981\u6e2c\u7684\u6a94\u6848\uff0c\u4e0d\u7d66\u9019\u6bb5\u5c0d\u8a71\uff1b\u8dd1\u95dc\u5361 4\u3002",
       "",
       "\u6211\u6539\u597d\u7a3f\u5b50\u4e86\uff0c\u5e6b\u6211\u6f64\u7a3f\uff1a\u4e0d\u6539\u4e3b\u5f35\u548c\u6578\u5b57\uff0c\u53ea\u6539\u8868\u9054\u3002",
-      "\u8dd1\u95dc\u5361 5\uff08\u53ef\u4ee5\u6295\u4e86\u55ce\uff09\u3002",
+      "\u7528\u4e00\u500b\u65b0\u7684\u4e0a\u4e0b\u6587\uff08subagent\uff09\u8dd1 mentor-testing\uff0c\u53ea\u7d66\u5b83\u8981\u6e2c\u7684\u6a94\u6848\uff0c\u4e0d\u7d66\u9019\u6bb5\u5c0d\u8a71\uff1b\u8dd1\u95dc\u5361 5\uff08\u53ef\u4ee5\u6295\u4e86\u55ce\uff09\u3002",
       ""),
     stringsAsFactors = FALSE)
   # how the step's button acts: send the request, fill the chat box for the
   # author to finish, open the export tab, open the project dialog, or none
   s$act <- ifelse(s$id == "create", "none", ifelse(s$id == "idea", "fill",
-    ifelse(s$id == "word", "export", ifelse(s$id == "close", "manage", "send"))))
+    ifelse(s$id == "word", "export", ifelse(s$id == "close", "manage",
+    ifelse(s$id == "polish", "paper", "send")))))
   s$current <- FALSE
   i <- which(!s$done)[1]
   if (!is.na(i)) s$current[i] <- TRUE
@@ -128,6 +131,9 @@ flow_ui <- function(p) {
       manage = htmltools::tags$button(type = "button", class = "btn btn-sm th-step-btn",
         onclick = "Shiny.setInputValue('manage', Math.random(), {priority: 'event'})",
         "\u7ba1\u7406"),
+      paper = htmltools::tags$button(type = "button", class = paste("btn btn-sm th-step-btn", if (r$current) "btn-primary"),
+        onclick = "Shiny.setInputValue('tabs_go', 'paper', {priority: 'event'})",
+        "\u4ea4\u56de\u6539\u7a3f"),
       fill = htmltools::tags$button(type = "button",
         class = paste("btn btn-sm th-fill-btn", if (r$current) "btn-primary"),
         `data-fill` = r$prompt, title = r$prompt,

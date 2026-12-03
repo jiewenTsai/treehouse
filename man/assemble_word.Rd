@@ -4,7 +4,13 @@
 \alias{assemble_word}
 \title{Assemble the manuscript into a Word file}
 \usage{
-assemble_word(path, outfile, bin = quarto_bin(), floats = NULL)
+assemble_word(
+  path,
+  outfile,
+  bin = quarto_bin(),
+  floats = NULL,
+  main = "main.qmd"
+)
 }
 \arguments{
 \item{path}{Project folder.}
@@ -16,6 +22,9 @@ assemble_word(path, outfile, bin = quarto_bin(), floats = NULL)
 \item{floats}{"pages" (one figure or table per page) or "text" (in the
 text, where it is first mentioned). NULL follows main.qmd: the
 apaquarto option `floatsintext: true` means "text". See [word_floats()].}
+
+\item{main}{The main file in paper/: main.qmd, or a translation such as
+main.en.qmd (see [manuscript_versions()]).}
 }
 \value{
 A list: the format, the problems Quarto reported (character) and
