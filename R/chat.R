@@ -152,6 +152,8 @@ chat_args <- function(cfg, session_id = NULL, extra = character(),
     if (nzchar(cfg$model)) c("--model", cfg$model),
     if (nzchar(cfg$effort %||% "")) c("--effort", cfg$effort),
     unlist(lapply(plugin_dirs, function(d) c("--plugin-dir", d))),
+    # a skill reads its own reference files, which sit outside the project
+    unlist(lapply(plugin_dirs, function(d) c("--add-dir", d))),
     if (!is.null(session_id) && nzchar(session_id)) c("--resume", session_id))
 }
 

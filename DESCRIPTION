@@ -23,7 +23,6 @@ Imports:
     kitDesign (>= 0.7.0),
     DT,
     utils,
-    visNetwork,
     yaml,
     htmltools,
     base64enc,

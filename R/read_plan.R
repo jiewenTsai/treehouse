@@ -114,7 +114,8 @@ parse_tree <- function(lines) {
                        confidence = character(), stringsAsFactors = FALSE)
   leaves <- data.frame(id = character(), claim = character(),
                        test = character(), object = character(),
-                       kill = logical(), stringsAsFactors = FALSE)
+                       kill = logical(), kill_if = character(),
+                       stringsAsFactors = FALSE)
   cur_claim <- NA_character_
   cur_leaf <- NA_integer_
   for (ln in block) {
@@ -135,10 +136,14 @@ parse_tree <- function(lines) {
       kill <- grepl("KILL LEAF", test)
       test <- trimws(sub("KILL LEAF", "", test))
       leaves[nrow(leaves) + 1, ] <- list(id, sub("[a-z]$", "", id), test,
-                                         NA_character_, kill)
+                                         NA_character_, kill, NA_character_)
       cur_leaf <- nrow(leaves)
     } else if (!is.na(cur_leaf)) {
       if (grepl("KILL LEAF", ln)) leaves$kill[cur_leaf] <- TRUE
+      if (grepl("^\\s+kill if", ln)) {
+        k <- sub("^\\s+kill if[^:]*:\\s*", "", ln)
+        leaves$kill_if[cur_leaf] <- trimws(sub("\\s{2,}source:.*$", "", k))
+      }
       if (grepl("^\\s+object:", ln)) {
         obj <- trimws(sub("^\\s+object:\\s*", "", ln))
         leaves$object[cur_leaf] <- trimws(sub("KILL LEAF", "", obj))

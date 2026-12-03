@@ -122,6 +122,9 @@ folder_js <- "
     if (e.key === 'Enter') { e.preventDefault();
       Shiny.setInputValue('pick_go', {path: this.value, n: Math.random()}, {priority: 'event'}); }
   });
+  $(document).on('click', '.th-manage-act', function(){
+    window.thCardAct(this.getAttribute('data-name'), this.getAttribute('data-act'));
+  });
   window.thCardAct = function(name, act){
     Shiny.setInputValue('card_act', {name: name, act: act, n: Math.random()}, {priority: 'event'});
   };

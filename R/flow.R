@@ -35,22 +35,28 @@ lang_label <- function(x) {
 #'   Claude; "" for the assembly step, which opens the export tab), current.
 #' @keywords internal
 flow_steps <- function(p) {
-  g <- p$plan$gates
+  started <- identical(p$state, "ok")
+  g <- p$plan$gates %||% data.frame(gate = character(), state = character())
   ok <- function(k) {
     i <- match(k, g$gate)
     !is.na(i) && gate_kind(g$state[i]) == "ok"
   }
   decided <- !is.na(p$plan$decision$exit %||% NA) ||
     (!is.na(match("decision", g$gate)) && gate_kind(g$state[match("decision", g$gate)]) %in% c("ok", "other"))
-  has <- function(f) file.exists(file.path(p$path, "paper", f))
-  lang <- manuscript_lang(p)
-  ph <- p$plan$phase$number
+  has <- function(f) started && file.exists(file.path(p$path, "paper", f))
+  lang <- if (started) manuscript_lang(p) else NA_character_
+  ph <- p$plan$phase$number %||% NA
+  # the plan is ready for Gate 1 once it has a top and a kill leaf
+  planned <- started && !is.na(p$plan$top %||% NA) &&
+    isTRUE(any(p$leaves$kill))
   s <- data.frame(
-    phase = c(1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3),
-    id = c("plan", "gate1", "kill", "leaves", "pyramid",
+    phase = c(0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4),
+    id = c("create", "idea", "plan", "gate1", "kill", "leaves", "pyramid",
            "lang", "dots", "write", "adversarial", "gate4", "word",
-           "polish", "gate5"),
+           "polish", "gate5", "close"),
     label = c(
+      "\u5efa\u7acb\u5c08\u6848\u8cc7\u6599\u593e",
+      "\u69cb\u60f3\uff1a\u548c Claude \u8ac7\u4f60\u7684\u60f3\u6cd5\uff0c\u9078\u5b9a framing",
       "\u8a08\u756b\uff1a\u6bcd\u8ad6\u6587\u3001\u5dee\u7570\u3001\u5047\u8a2d\u6a39\u3001\u9580\u6abb",
       "\u95dc\u5361 1",
       "\u8dd1\u95dc\u9375\u8449\u5b50\uff0c\u505a\u6c7a\u7b56\u9ede",
@@ -63,12 +69,15 @@ flow_steps <- function(p) {
       "\u51b7\u8b80\uff0c\u95dc\u5361 4",
       "\u7d44\u88dd Word",
       "\u4f60\u6539\u7a3f\uff0cClaude \u6f64\u7a3f",
-      "\u95dc\u5361 5\uff0c\u6295\u7a3f"),
-    done = c(ok("1"), ok("1"), decided, ok("2"), ok("3"),
+      "\u95dc\u5361 5\uff0c\u6295\u7a3f",
+      "\u6295\u7a3f\u5f8c\u6536\u5c3e\uff1a\u5c01\u5b58\uff0c\u6216\u5f9e treehouse \u79fb\u9664"),
+    done = c(TRUE, started, planned, ok("1"), decided, ok("2"), ok("3"),
              !is.na(lang), has("dots.md"), has("main.qmd"), has("adversarial-report.md"),
              ok("4"), !is.na(ph) && ph >= 3,
-             ok("5"), ok("5")),
+             ok("5"), ok("5"), FALSE),
     prompt = c(
+      "",
+      "\u6211\u6709\u4e00\u500b\u7814\u7a76\u60f3\u6cd5\uff0c\u8acb\u7528 mentor-framing \u5e6b\u6211\u770b\u9019\u7b97\u4e0d\u7b97\u4e00\u7bc7\u8ad6\u6587\u3001\u8b80\u8005\u6703\u5e36\u8d70\u4ec0\u9ebc\uff1a",
       "\u7528 mentor \u505a\u7b2c 1 \u671f\u7684\u8a08\u756b\uff1a\u6bcd\u8ad6\u6587\u3001\u5dee\u7570\u3001\u5047\u8a2d\u6a39\u548c\u9580\u6abb\uff0c\u505a\u5230\u53ef\u4ee5\u8dd1\u95dc\u5361 1\u3002\u6bcf\u6b21\u6700\u591a\u554f\u6211\u4e09\u500b\u554f\u984c\u3002",
       "\u8dd1\u95dc\u5361 1\u3002",
       "\u8dd1\u95dc\u9375\u8449\u5b50\uff1a\u5beb\u7a0b\u5f0f\u3001\u8dd1\u3001\u5c0d\u7167\u9580\u6abb\uff0c\u7136\u5f8c\u548c\u6211\u4e00\u8d77\u505a\u6c7a\u7b56\u9ede\uff08GO\u3001NARROW\u3001PIVOT\u3001STOP\uff09\u3002",
@@ -81,30 +90,61 @@ flow_steps <- function(p) {
       "\u51b7\u8b80\u7a3f\u5b50\uff0c\u7136\u5f8c\u8dd1\u95dc\u5361 4\u3002",
       "",
       "\u6211\u6539\u597d\u7a3f\u5b50\u4e86\uff0c\u5e6b\u6211\u6f64\u7a3f\uff1a\u4e0d\u6539\u4e3b\u5f35\u548c\u6578\u5b57\uff0c\u53ea\u6539\u8868\u9054\u3002",
-      "\u8dd1\u95dc\u5361 5\uff08\u53ef\u4ee5\u6295\u4e86\u55ce\uff09\u3002"),
+      "\u8dd1\u95dc\u5361 5\uff08\u53ef\u4ee5\u6295\u4e86\u55ce\uff09\u3002",
+      ""),
     stringsAsFactors = FALSE)
+  # how the step's button acts: send the request, fill the chat box for the
+  # author to finish, open the export tab, open the project dialog, or none
+  s$act <- ifelse(s$id == "create", "none", ifelse(s$id == "idea", "fill",
+    ifelse(s$id == "word", "export", ifelse(s$id == "close", "manage", "send"))))
   s$current <- FALSE
   i <- which(!s$done)[1]
   if (!is.na(i)) s$current[i] <- TRUE
   s
 }
 
-phase_names <- c("1" = "\u7b2c 1 \u671f \u63a2\u7d22\uff08\u2264 21 \u5929\uff09",
+phase_names <- c("0" = "\u958b\u59cb", "1" = "\u7b2c 1 \u671f \u63a2\u7d22\uff08\u2264 21 \u5929\uff09",
                  "2" = "\u7b2c 2 \u671f \u5f62\u6210\uff081 \u5929\uff09",
-                 "3" = "\u7b2c 3 \u671f \u7cbe\u4fee\uff08\u7d04 1 \u9031\uff09")
+                 "3" = "\u7b2c 3 \u671f \u7cbe\u4fee\uff08\u7d04 1 \u9031\uff09",
+                 "4" = "\u7d50\u675f")
 phase_hints <- c(
+  "0" = "\u5148\u548c Claude \u628a\u60f3\u6cd5\u8ac7\u6e05\u695a\uff0c\u518d\u9032\u8a08\u756b\u3002",
   "1" = "\u5148\u6a39\u5f8c\u5716\uff1a\u5716\u8868\u662f\u8dd1\u8449\u5b50\u7684\u7d50\u679c\uff0c\u4e0d\u662f\u5148\u756b\u7684\u3002",
   "2" = "\u5f9e\u51cd\u7d50\u7684\u91d1\u5b57\u5854\u9577\u51fa\u7a3f\u5b50\uff0c\u4e0d\u6539\u6a39\u548c\u6578\u5b57\u3002",
-  "3" = "\u4f60\u6539\uff0cClaude \u6f64\uff1b\u6539\u6a39\u8981\u8a18 REOPEN\u3002")
+  "3" = "\u4f60\u6539\uff0cClaude \u6f64\uff1b\u6539\u6a39\u8981\u8a18 REOPEN\u3002",
+  "4" = "\u8cc7\u6599\u593e\u548c\u6a94\u6848\u90fd\u4e0d\u6703\u52d5\uff0c\u53ea\u6539 treehouse \u7684\u6e05\u55ae\u3002")
 
 flow_ui <- function(p) {
   s <- flow_steps(p)
-  ph <- p$plan$phase$number
+  ph <- if (identical(p$state, "ok")) p$plan$phase$number %||% NA else 0
+  cur_phase <- s$phase[s$current][1]
+  btn <- function(r, here) {
+    cls <- function(primary) paste("btn btn-sm th-step-btn", if (primary) "btn-primary")
+    switch(r$act,
+      none = NULL,
+      export = htmltools::tags$button(type = "button", class = "btn btn-sm th-step-btn",
+        onclick = "Shiny.setInputValue('tabs_go', 'export', {priority: 'event'})",
+        "\u53bb\u7d44\u88dd"),
+      manage = htmltools::tags$button(type = "button", class = "btn btn-sm th-step-btn",
+        onclick = "Shiny.setInputValue('manage', Math.random(), {priority: 'event'})",
+        "\u7ba1\u7406"),
+      fill = htmltools::tags$button(type = "button",
+        class = paste("btn btn-sm th-fill-btn", if (r$current) "btn-primary"),
+        `data-fill` = r$prompt, title = r$prompt,
+        if (r$done) "\u518d\u8ac7" else "\u958b\u59cb\u8ac7"),
+      send = if (r$current || (!r$done && here))
+        htmltools::tags$button(type = "button", class = cls(r$current),
+          `data-prompt` = r$prompt, title = r$prompt, "\u57f7\u884c")
+      else if (r$done && here)
+        htmltools::tags$button(type = "button", class = "btn btn-sm th-step-btn th-step-again",
+          `data-prompt` = r$prompt, title = r$prompt, "\u518d\u505a\u4e00\u6b21"))
+  }
   htmltools::div(class = "th-flow",
-    lapply(1:3, function(k) {
+    lapply(0:4, function(k) {
       sk <- s[s$phase == k, ]
-      here <- !is.na(ph) && ph == k
-      htmltools::div(class = paste("th-flow-phase", if (here) "th-flow-here",
+      here <- (!is.na(ph) && ph == k) || identical(cur_phase, k)
+      htmltools::div(class = paste("th-flow-phase", if (k %in% c(0, 4)) "th-flow-end",
+                                   if (here) "th-flow-here",
                                    if (all(sk$done)) "th-flow-done"),
         htmltools::div(class = "th-flow-head", phase_names[[as.character(k)]],
           if (here) htmltools::span(class = "th-flow-now", "\u73fe\u5728")),
@@ -114,17 +154,7 @@ flow_ui <- function(p) {
           htmltools::tags$li(class = paste(if (r$done) "th-step-done", if (r$current) "th-step-current"),
             htmltools::span(class = "th-step-mark", if (r$done) "\u2713" else if (r$current) "\u25b6" else "\u25cb"),
             htmltools::span(class = "th-step-label", r$label),
-            if (r$id == "word")
-              htmltools::tags$button(type = "button", class = "btn btn-sm th-step-btn",
-                onclick = "Shiny.setInputValue('tabs_go', 'export', {priority: 'event'})",
-                "\u53bb\u7d44\u88dd")
-            else if (r$current || (!r$done && here))
-              htmltools::tags$button(type = "button",
-                class = paste("btn btn-sm th-step-btn", if (r$current) "btn-primary"),
-                `data-prompt` = r$prompt, title = r$prompt, "\u57f7\u884c")
-            else if (r$done && here)
-              htmltools::tags$button(type = "button", class = "btn btn-sm th-step-btn th-step-again",
-                `data-prompt` = r$prompt, title = r$prompt, "\u518d\u505a\u4e00\u6b21"))
+            btn(r, here))
         })))
     }))
 }
@@ -139,6 +169,14 @@ $(document).on('click', '.th-step-btn[data-prompt]', function(){
   t.value = this.getAttribute('data-prompt');
   Shiny.setInputValue('chat_submit', {text: t.value, n: Math.random()}, {priority: 'event'});
 });
+// fill the chat box without sending, for the author to finish the sentence
+$(document).on('click', '.th-fill-btn[data-fill]', function(){
+  var t = document.getElementById('chat_text');
+  if (!t) return;
+  thChatToggle(true);
+  t.value = this.getAttribute('data-fill');
+  t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+});
 "
 
 flow_css <- "
@@ -146,6 +184,8 @@ flow_css <- "
 .th-flow-phase { border: 2px solid var(--nb-ink); border-radius: 10px; padding: 10px 14px; background: var(--nb-card); opacity: .75; }
 .th-flow-here { opacity: 1; box-shadow: 3px 3px 0 var(--nb-ink); border-color: #8be9fd; }
 .th-flow-done { opacity: .6; }
+.th-flow-end { border-style: dashed; }
+.th-flow li .btn { margin-left: auto; }
 .th-flow-head { font-weight: 700; display:flex; align-items:center; gap:8px; }
 .th-flow-now { font-size:.72rem; padding:0 8px; border-radius:999px; background:#8be9fd; color:#21222c; }
 .th-flow-hint { font-size:.8rem; color: var(--nb-text-hint, #a3a8c3); margin: 2px 0 6px 0; }

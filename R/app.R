@@ -114,6 +114,7 @@ app_ui <- function(request) {
     htmltools::tags$script(htmltools::HTML(folder_js)),
     htmltools::tags$script(htmltools::HTML(flow_js)),
     htmltools::tags$style(htmltools::HTML(flow_css)),
+    htmltools::tags$style(htmltools::HTML(tree_list_css)),
     kitDesign::kit_navgroups(list(
       kitDesign::kit_navgroup("\u7e3d\u89bd", c(home = "\u6240\u6709\u5c08\u6848")),
       kitDesign::kit_navgroup("\u9019\u500b\u5c08\u6848", project_tabs)
@@ -123,9 +124,10 @@ app_ui <- function(request) {
       kitDesign::kit_scope_bar(
         shiny::selectInput("proj", "\u5c08\u6848", choices = NULL, width = "320px"),
         line = shiny::uiOutput("scope_line", inline = TRUE),
-        actions = kitDesign::kit_button("open_folder", "\u958b\u555f\u8cc7\u6599\u593e")
-      ),
-      manage_ui()
+        actions = htmltools::tagList(
+          kitDesign::kit_button("open_folder", "\u958b\u555f\u8cc7\u6599\u593e"),
+          kitDesign::kit_button("manage", "\u7ba1\u7406"))
+      )
     ),
     shiny::tabsetPanel(
       id = "tabs", type = "hidden",
@@ -137,9 +139,10 @@ app_ui <- function(request) {
         shiny::uiOutput("overview"),
         htmltools::h4("\u5047\u8a2d\u6a39"),
         shiny::uiOutput("legend"),
-        htmltools::div(class = "th-tree",
-          visNetwork::visNetworkOutput("tree", height = "520px")),
-        shiny::uiOutput("leaf_detail")),
+        shiny::uiOutput("tree_list"),
+        kitDesign::kit_details_row(kitDesign::kit_detail(
+          "\u6a39\u72c0\u5716\uff08\u7e3d\u89bd\uff09",
+          htmltools::div(class = "th-tree th-tree-svg", shiny::uiOutput("tree_svg"))))),
       shiny::tabPanel("\u7d00\u9304", value = "log",
         htmltools::h4("\u7d00\u9304\uff08log.md\uff09"),
         htmltools::p(class = "kit-hint", "\u65b0\u7684\u5728\u4e0a\u9762\u3002\u53ef\u4ee5\u641c\u5c0b\u3002"),
@@ -155,49 +158,51 @@ app_ui <- function(request) {
 }
 
 home_ui <- function() {
+  create <- kitDesign::kit_detail(
+    "\u958b\u4e00\u500b\u65b0\u5c08\u6848",
+    htmltools::p(class = "kit-hint",
+      "\u5728\u4e0a\u5c64\u8cc7\u6599\u593e\u88e1\u5efa\u4e00\u500b\u7a7a\u7684\u65b0\u8cc7\u6599\u593e\u4e26\u7d81\u5b9a\u5b83\u3002\u5efa\u597d\u5f8c\u6703\u76f4\u63a5\u9032\u5230\u9019\u500b\u5c08\u6848\uff0c\u6d41\u7a0b\u5f9e\u300c\u69cb\u60f3\u300d\u958b\u59cb\uff1a\u6309\u300c\u958b\u59cb\u8ac7\u300d\uff0c\u548c Claude \u8ac7\u4f60\u7684\u60f3\u6cd5\u3002"),
+    path_input("create_parent", "\u4e0a\u5c64\u8cc7\u6599\u593e", "~/papers",
+               "\u65b0\u5c08\u6848\u8981\u653e\u5728\u54ea\u500b\u8cc7\u6599\u593e\u88e1"),
+    shiny::textInput("create_name", "\u65b0\u8cc7\u6599\u593e\u540d\u7a31", width = "320px"),
+    kitDesign::kit_button("create", "\u5efa\u7acb\u4e26\u7d81\u5b9a", kind = "primary"))
+  bind <- kitDesign::kit_detail(
+    "\u7d81\u5b9a\u4e00\u500b\u5df2\u7d93\u6709\u7684\u5c08\u6848\u8cc7\u6599\u593e",
+    htmltools::p(class = "kit-hint",
+      "\u4e00\u500b\u5c08\u6848\u5c0d\u61c9\u4e00\u500b\u8cc7\u6599\u593e\uff0c\u5c31\u662f Claude \u5de5\u4f5c\u7684\u90a3\u500b\u8cc7\u6599\u593e\u3002\u7d81\u5b9a\u4e0d\u6703\u5728\u8cc7\u6599\u593e\u88e1\u52a0\u4efb\u4f55\u6771\u897f\u3002"),
+    path_input("new_path", "\u8cc7\u6599\u593e\u8def\u5f91", "/path/to/paper-folder",
+               "\u9078\u8981\u7d81\u5b9a\u7684\u5c08\u6848\u8cc7\u6599\u593e"),
+    shiny::textInput("new_name", "\u986f\u793a\u540d\u7a31\uff08\u53ef\u4e0d\u586b\uff09", width = "320px"),
+    kitDesign::kit_button("add", "\u7d81\u5b9a\u9019\u500b\u8cc7\u6599\u593e"))
   shiny::tagList(
-    htmltools::h4("\u6240\u6709\u5c08\u6848"),
+    htmltools::div(class = "th-home-head",
+      htmltools::h4("\u6240\u6709\u5c08\u6848"),
+      htmltools::tags$button(type = "button", class = "btn btn-primary",
+        onclick = "var d=document.querySelector('#th-create details'); if(d){d.open=true; d.scrollIntoView({behavior:'smooth'});}",
+        "\uff0b \u958b\u65b0\u5c08\u6848")),
     shiny::uiOutput("cards"),
-    kitDesign::kit_details_row(
-      kitDesign::kit_detail(
-        "\u7d81\u5b9a\u4e00\u500b\u5c08\u6848\u8cc7\u6599\u593e",
-        htmltools::p(class = "kit-hint",
-          "\u4e00\u500b\u5c08\u6848\u5c0d\u61c9\u4e00\u500b\u8cc7\u6599\u593e\uff0c\u5c31\u662f Claude Code \u5de5\u4f5c\u7684\u90a3\u500b\u8cc7\u6599\u593e\u3002",
-          "treehouse \u53ea\u8b80\uff0c\u4e0d\u6703\u5728\u8cc7\u6599\u593e\u88e1\u52a0\u4efb\u4f55\u6771\u897f\u3002"),
-        path_input("new_path", "\u8cc7\u6599\u593e\u8def\u5f91", "/path/to/paper-folder",
-                   "\u9078\u8981\u7d81\u5b9a\u7684\u5c08\u6848\u8cc7\u6599\u593e"),
-        shiny::textInput("new_name", "\u986f\u793a\u540d\u7a31\uff08\u53ef\u4e0d\u586b\uff09", width = "320px"),
-        kitDesign::kit_button("add", "\u7d81\u5b9a\u9019\u500b\u8cc7\u6599\u593e")
-      ),
-      kitDesign::kit_detail(
-        "\u958b\u4e00\u500b\u65b0\u5c08\u6848",
-        htmltools::p(class = "kit-hint",
-          "\u5728\u4e0a\u5c64\u8cc7\u6599\u593e\u88e1\u5efa\u4e00\u500b\u7a7a\u7684\u65b0\u8cc7\u6599\u593e\uff0c\u4e26\u7d81\u5b9a\u5b83\u3002",
-          "\u63a5\u8457\u5728\u9019\u500b\u8cc7\u6599\u593e\u958b Claude Code\uff0c\u7528 mentor \u958b\u59cb\uff1aplan.md \u7b49\u6a94\u6848\u7531 Claude \u5beb\u3002"),
-        path_input("create_parent", "\u4e0a\u5c64\u8cc7\u6599\u593e", "~/papers",
-                   "\u65b0\u5c08\u6848\u8981\u653e\u5728\u54ea\u500b\u8cc7\u6599\u593e\u88e1"),
-        shiny::textInput("create_name", "\u65b0\u8cc7\u6599\u593e\u540d\u7a31", width = "320px"),
-        kitDesign::kit_button("create", "\u5efa\u7acb\u4e26\u7d81\u5b9a")
-      )
-    )
+    htmltools::div(id = "th-create", kitDesign::kit_details_row(create)),
+    kitDesign::kit_details_row(bind)
   )
 }
 
-manage_ui <- function() {
-  kitDesign::kit_details_row(
-    kitDesign::kit_detail(
-      "\u7ba1\u7406\u9019\u500b\u5c08\u6848",
-      htmltools::p(class = "kit-hint",
-        "\u9019\u88e1\u7684\u52d5\u4f5c\u53ea\u6539 treehouse \u7684\u5c08\u6848\u6e05\u55ae\uff0c\u4e0d\u6703\u52d5\u8cc7\u6599\u593e\u88e1\u7684\u6a94\u6848\u3002"),
-      shiny::textInput("rename_to", "\u65b0\u540d\u7a31", width = "320px"),
-      kitDesign::kit_button("rename", "\u6539\u540d"),
-      path_input("relocate_to", "\u8cc7\u6599\u593e\u642c\u5230\u54ea\u88e1\u4e86", "/new/path/to/paper-folder",
-                 "\u9019\u500b\u5c08\u6848\u7684\u8cc7\u6599\u593e\u642c\u5230\u54ea\u88e1\u4e86"),
-      kitDesign::kit_button("relocate", "\u6307\u5b9a\u65b0\u4f4d\u7f6e"),
-      htmltools::hr(),
-      kitDesign::kit_button("unbind", "\u5f9e treehouse \u79fb\u9664", kind = "danger")
-    )
-  )
+# The project's admin actions (rename, relocate, remove) in one dialog,
+# opened from the scope bar; the same actions as a card's menu on the home
+# page, so they share its handlers.
+manage_ui <- function(nm) {
+  act <- function(a, label, kind = "secondary")
+    htmltools::tags$button(type = "button",
+      class = paste0("btn btn-", kind, " th-manage-act"),
+      `data-name` = nm, `data-act` = a, label)
+  shiny::modalDialog(
+    title = paste0("\u7ba1\u7406\uff1a", nm), easyClose = TRUE,
+    htmltools::p(class = "kit-hint",
+      "\u9019\u88e1\u7684\u52d5\u4f5c\u53ea\u6539 treehouse \u7684\u5c08\u6848\u6e05\u55ae\uff0c\u4e0d\u6703\u52d5\u8cc7\u6599\u593e\u88e1\u7684\u6a94\u6848\u3002"),
+    htmltools::div(class = "th-manage-acts",
+      act("rename", "\u6539\u540d"),
+      act("relocate", "\u8cc7\u6599\u593e\u642c\u5bb6\u4e86"),
+      act("remove", "\u5f9e treehouse \u79fb\u9664", "outline-danger")),
+    footer = shiny::modalButton("\u95dc\u9589"))
 }
 
 # When the connection drops and Shiny cannot resume the old session (the
@@ -345,8 +350,13 @@ app_server <- function(poll_ms) {
       apa <- attr(res, "apaquarto")
       if (!is.null(apa)) notify(if (apa$ok) apa$message else
         paste0(apa$message, "\u3002\u4e4b\u5f8c\u7d44\u88dd Word \u6642\u53ef\u4ee5\u518d\u4e0b\u8f09\u3002"), if (apa$ok) "message" else "warning")
+      nm <- trimws(input$create_name)
       shiny::updateTextInput(session, "create_name", value = "")
+      # go straight to the new project, where the flow starts with the idea
+      start_proj(nm)
       reg_version(reg_version() + 1)
+      shiny::updateSelectInput(session, "proj", selected = nm)
+      shiny::updateTabsetPanel(session, "tabs", selected = "tree")
     })
 
     shiny::observeEvent(input$open_folder, {
@@ -392,13 +402,13 @@ app_server <- function(poll_ms) {
           kitDesign::kit_button("unbind_ok", "\u79fb\u9664", kind = "danger"))))
     }
 
-    shiny::observeEvent(input$rename, {
-      if (do_rename(input$proj, input$rename_to))
-        shiny::updateTextInput(session, "rename_to", value = "")
-    })
 
     # the menu on a project card
     card_target <- shiny::reactiveVal(NULL)
+    shiny::observeEvent(input$manage, {
+      shiny::req(input$proj)
+      shiny::showModal(manage_ui(input$proj))
+    })
     shiny::observeEvent(input$card_act, {
       nm <- input$card_act$name; act <- input$card_act$act
       ps <- shiny::isolate(all_projects())
@@ -427,10 +437,6 @@ app_server <- function(poll_ms) {
       if (do_rename(nm, input$card_rename_to)) shiny::removeModal()
     })
 
-    shiny::observeEvent(input$relocate, {
-      if (do_relocate(input$proj, input$relocate_to))
-        shiny::updateTextInput(session, "relocate_to", value = "")
-    })
 
     cur <- shiny::reactive({
       ps <- all_projects()
@@ -453,7 +459,6 @@ app_server <- function(poll_ms) {
                       if (isTRUE(p$busy)) htmltools::span(class = "th-busy", " \u00b7 Claude \u6b63\u5728\u5beb\u2026"))
     })
 
-    shiny::observeEvent(input$unbind, ask_unbind(input$proj))
     shiny::observeEvent(input$unbind_ok, {
       nm <- unbind_name()
       shiny::removeModal()
@@ -468,14 +473,15 @@ app_server <- function(poll_ms) {
     output$overview <- shiny::renderUI({
       p <- cur()
       if (p$state != "ok") {
-        return(kitDesign::kit_status("warning", project_state_text(p)))
+        return(kitDesign::kit_status(if (p$state == "not started") "idle" else "warning",
+                                     project_state_text(p)))
       }
       project_overview(p)
     })
 
     # the three phases, each step with a button that asks Claude to do it
     output$flow <- shiny::renderUI({
-      p <- cur(); shiny::req(p$state == "ok")
+      p <- cur(); shiny::req(p$state %in% c("ok", "not started"))
       htmltools::tagList(htmltools::h4("\u6d41\u7a0b"), flow_ui(p))
     })
     shiny::observeEvent(input$tabs_go, shiny::updateTabsetPanel(session, "tabs", selected = input$tabs_go))
@@ -508,38 +514,8 @@ app_server <- function(poll_ms) {
         htmltools::span(htmltools::strong("\u7c97\u6846"), "\uff1a\u95dc\u9375\u8449\u5b50\uff08KILL\uff0c\u5931\u6557\u5c31\u505c\uff09"))
     })
 
-    output$tree <- visNetwork::renderVisNetwork({
-      p <- ok_cur()
-      g <- tree_graph(p)
-      visNetwork::visNetwork(g$nodes, g$edges) |>
-        visNetwork::visHierarchicalLayout(direction = "UD", levelSeparation = 110,
-                                          nodeSpacing = 190, sortMethod = "directed") |>
-        visNetwork::visEdges(arrows = "to", color = dracula[["comment"]]) |>
-        visNetwork::visNodes(font = list(size = 14, face = "'TH DM Sans', 'TH Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif"),
-                             margin = 8, widthConstraint = list(maximum = 230),
-                             shapeProperties = list(borderRadius = 6)) |>
-        visNetwork::visInteraction(dragNodes = FALSE, hover = TRUE, zoomView = FALSE,
-                                   navigationButtons = FALSE) |>
-        visNetwork::visEvents(click = "function(e){ Shiny.setInputValue('tree_click', e.nodes.length ? e.nodes[0] : null, {priority:'event'}); }")
-    })
-
-    output$leaf_detail <- shiny::renderUI({
-      p <- ok_cur(); id <- input$tree_click
-      if (is.null(id) || !startsWith(id, "l")) {
-        return(htmltools::p(class = "kit-hint", "\u9ede\u4e00\u7247\u8449\u5b50\uff0c\u770b\u5b83\u7684\u6aa2\u5b9a\u548c\u76f8\u95dc\u7d00\u9304\u3002"))
-      }
-      lid <- substring(id, 2)
-      lf <- p$leaves[p$leaves$id == lid, ]
-      if (!nrow(lf)) return(NULL)
-      lg <- leaf_log(p$log, lid)
-      st <- if (lf$state %in% names(leaf_state_label)) lf$state else "unknown"
-      htmltools::div(class = "mt-3",
-        htmltools::h5(paste0("\u8449\u5b50 ", lid, if (lf$kill) "\uff08kill leaf\uff09", "\uff1a", leaf_state_label[[st]])),
-        htmltools::p(htmltools::strong("\u6aa2\u5b9a\uff1a"), lf$test),
-        htmltools::p(htmltools::strong("\u7522\u51fa\uff1a"), lf$object %||% ""),
-        if (nrow(lg)) log_dt(lg, search = FALSE, page_length = 0L)
-        else htmltools::p(class = "kit-hint", "\u7d00\u9304\u88e1\u6c92\u6709\u63d0\u5230\u9019\u7247\u8449\u5b50\u3002"))
-    })
+    output$tree_list <- shiny::renderUI(tree_list_ui(ok_cur()))
+    output$tree_svg <- shiny::renderUI(tree_svg(ok_cur()))
 
     output$log_table <- DT::renderDT({
       p <- ok_cur()
@@ -600,7 +576,7 @@ app_server <- function(poll_ms) {
 project_state_text <- function(p) {
   switch(p$state,
     missing = "\u8cc7\u6599\u593e\u4e0d\u898b\u4e86\uff1a\u53ef\u80fd\u642c\u8d70\u4e86\uff0c\u6216\u5916\u63a5\u786c\u789f\u3001\u96f2\u7aef\u786c\u789f\u9084\u6c92\u9023\u4e0a\u3002\u642c\u8d70\u7684\u8a71\uff0c\u5728\u9996\u9801\u5361\u7247\u53f3\u4e0a\u89d2\u7684\u300c\u22ef\u300d\u9078\u300c\u6307\u5b9a\u65b0\u4f4d\u7f6e\u300d\u3002",
-    `not started` = "\u9084\u6c92\u958b\u59cb\uff1a\u8cc7\u6599\u593e\u88e1\u6c92\u6709 plan.md\u3002\u5728\u9019\u500b\u8cc7\u6599\u593e\u958b Claude Code\uff0c\u7528 mentor \u958b\u59cb\u3002",
+    `not started` = "\u9084\u6c92\u958b\u59cb\uff1a\u8cc7\u6599\u593e\u88e1\u6c92\u6709 plan.md\u3002\u5728\u6d41\u7a0b\u7684\u300c\u69cb\u60f3\u300d\u6309\u300c\u958b\u59cb\u8ac7\u300d\uff0c\u5148\u548c Claude \u8ac7\u4f60\u7684\u60f3\u6cd5\u3002",
     error = paste("\u8b80\u4e0d\u4e86\uff1a", p$error %||% ""),
     "")
 }

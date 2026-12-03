@@ -143,6 +143,8 @@ project_overview <- function(p) {
 }
 
 app_css <- "
+.th-home-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.th-manage-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .th-grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap:20px; margin-bottom: 24px; }
 .th-card { background: var(--nb-card); border: 2px solid var(--nb-ink); border-radius: 10px;
   box-shadow: 3px 3px 0 var(--nb-ink); padding: 14px 16px; cursor: pointer; }

@@ -16,7 +16,9 @@ test_that("flow: p3 has its language and paragraphs, and waits on the adversaria
   expect_true(all(s$done[s$id %in% c("lang", "dots", "write")]))
   expect_equal(s$id[s$current], "adversarial")
   expect_equal(s$prompt[s$id == "word"], "")
-  expect_true(all(nzchar(s$prompt[s$id != "word"])))
+  expect_true(all(nzchar(s$prompt[s$act %in% c("send", "fill")])))
+  expect_equal(s$act[s$id %in% c("create", "idea", "word", "close")],
+               c("none", "fill", "export", "manage"))
 })
 
 test_that("flow: the language falls back to main.qmd, then to NA", {
@@ -53,4 +55,25 @@ test_that("stream: a compact boundary and the usage are picked up", {
 test_that("chat: autocompact is passed, since user settings are skipped", {
   a <- chat_args(chat_defaults)
   expect_equal(a[match("--autocompact", a) + 1], "auto")
+})
+
+test_that("flow: a new project starts at the idea, with no plan.md", {
+  p <- list(path = tempfile(), state = "not started")
+  s <- flow_steps(p)
+  expect_equal(s$id[s$current], "idea")
+  expect_true(s$done[s$id == "create"])
+  expect_false(any(s$done[s$phase >= 1]))
+  expect_silent(flow_ui(p))
+})
+
+test_that("tree list: thresholds are parsed and the list and picture render", {
+  p <- read_project(fx("p1-explore"), today = today)
+  expect_true("kill_if" %in% names(p$leaves))
+  expect_true(any(!is.na(p$leaves$kill_if)))
+  expect_equal(claim_state(c("passed", "todo")), "todo")
+  expect_equal(claim_state(c("passed", "failed")), "failed")
+  expect_equal(claim_state(c("passed", "described")), "passed")
+  html <- as.character(tree_list_ui(p))
+  expect_match(html, "th-tl-leaf")
+  expect_match(as.character(tree_svg(p)), "^<svg")
 })
