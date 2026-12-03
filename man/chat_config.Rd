@@ -11,7 +11,7 @@ set_chat_config(...)
 }
 \arguments{
 \item{...}{Settings to change: `claude`, `model`, `effort`, `web`, `run_r`, `budget_usd`,
-`mentor_plugin`, `skills_dir`.}
+`phase_chat`, `mentor_plugin`, `skills_dir`.}
 }
 \value{
 The settings, as a list.

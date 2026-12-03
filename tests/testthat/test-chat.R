@@ -112,6 +112,29 @@ test_that("a turn runs, is recorded, and reports what changed", {
   expect_true("Bash(Rscript run.R)" %in% readLines(file.path(s$proj, "fake-args.txt")))
   expect_length(read_json_file(turn_files(dir, t3)$meta)$denials, 0)
 
+  # a new phase starts a new conversation
+  st <- chat_state(dir)
+  expect_false(is.null(st$phase))
+  st$phase <- "start"
+  write_json_file(st, file.path(dir, "chat.json"))
+  t4 <- chat_send(s$proj, "next phase")
+  wait_turn(s$proj)
+  m4 <- read_json_file(turn_files(dir, t4)$meta)
+  expect_true(m4$new_phase)
+  expect_false("--resume" %in% readLines(file.path(s$proj, "fake-args.txt")))
+  expect_equal(m4$cost, 0.5)
+  expect_true(grepl("\u65b0\u5c0d\u8a71", as.character(turn_ui(s$proj, dir, t4))))
+  # the same phase keeps it; turned off, a new phase keeps it too
+  expect_false(isTRUE(read_json_file(turn_files(dir, t3)$meta)$new_phase))
+  set_chat_config(phase_chat = FALSE)
+  st <- chat_state(dir); st$phase <- "start"; st$session_id <- "sess-1"
+  write_json_file(st, file.path(dir, "chat.json"))
+  t5 <- chat_send(s$proj, "again")
+  wait_turn(s$proj)
+  expect_false(isTRUE(read_json_file(turn_files(dir, t5)$meta)$new_phase))
+  expect_true("--resume" %in% readLines(file.path(s$proj, "fake-args.txt")))
+  set_chat_config(phase_chat = TRUE)
+
   # a new conversation drops the session
   chat_new_session(s$proj)
   expect_null(chat_state(dir)$session_id)

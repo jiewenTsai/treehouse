@@ -22,6 +22,7 @@ chat_defaults <- list(
   web = FALSE,            # allow WebSearch and WebFetch without asking
   run_r = FALSE,          # allow Rscript and quarto without asking
   budget_usd = 3,         # stop a turn that costs more than this
+  phase_chat = TRUE,      # a new phase starts a new conversation
   mentor_plugin = "",     # a mentor plugin folder (has .claude-plugin/)
   skills_dir = "~/.claude/skills"  # personal skills to pass along
 )
@@ -33,7 +34,7 @@ chat_config_path <- function() file.path(th_home(), "config.yaml")
 #' Read from `~/.treehouse/config.yaml`. `set_chat_config()` changes some of
 #' them and keeps the rest.
 #' @param ... Settings to change: `claude`, `model`, `effort`, `web`, `run_r`, `budget_usd`,
-#'   `mentor_plugin`, `skills_dir`.
+#'   `phase_chat`, `mentor_plugin`, `skills_dir`.
 #' @return The settings, as a list.
 #' @export
 chat_config <- function() {
@@ -45,6 +46,7 @@ chat_config <- function() {
   for (k in intersect(names(x), names(cfg))) if (!is.null(x[[k]])) cfg[[k]] <- x[[k]]
   cfg$web <- isTRUE(as.logical(cfg$web))
   cfg$run_r <- isTRUE(as.logical(cfg$run_r))
+  cfg$phase_chat <- !isFALSE(as.logical(cfg$phase_chat))
   cfg$budget_usd <- suppressWarnings(as.numeric(cfg$budget_usd))
   if (!length(cfg$budget_usd) || is.na(cfg$budget_usd)) cfg$budget_usd <- chat_defaults$budget_usd
   for (k in c("claude", "model", "effort", "mentor_plugin", "skills_dir"))
@@ -114,6 +116,11 @@ chat_system_note <- paste(
   "always refused. Let the script write its own files.",
   "A spending cap, if you see one, is for this turn only; the next message starts afresh,",
   "so when a turn's budget runs low, stop at a clean point and say what is left.",
+  "Each phase of the project starts a new conversation: on the first turn of a",
+  "conversation, read plan.md, log.md and tests.md (and status.yaml if there is one)",
+  "before anything else, and carry on from them.",
+  "When you run a gate in a subagent, start it with model sonnet unless the user asks",
+  "for another model, and give it the files changed since the gate last ran.",
   "There are no connectors (mail, calendar, Notion). Reply in the user's language.")
 
 # A plugin folder holding copies of the user's personal skills, since
@@ -289,18 +296,27 @@ chat_send <- function(path, prompt, extra = character(), cfg = chat_config()) {
   for (t in chat_turns(dir)) chat_finish(path, dir, t)
 
   st <- chat_state(dir)
+  p0 <- tryCatch(read_project(path), error = function(e) NULL)
+  # a new phase starts a new conversation; the files carry what came before
+  phase <- if (!is.null(p0) && identical(p0$state, "ok")) unname(current_tab(p0))
+  new_phase <- isTRUE(cfg$phase_chat) && !is.null(st$session_id) && !is.null(phase) &&
+    !is.null(st$phase) && !identical(st$phase, phase)
+  if (new_phase) {
+    st <- list(session_id = NULL, cost_total = 0, context = 0, turns = 0)
+    write_json_file(st, file.path(dir, "chat.json"))
+  }
   turns <- chat_turns(dir)
   turn <- sprintf("%04d", if (length(turns)) as.integer(max(turns)) + 1L else 1L)
   f <- turn_files(dir, turn)
   writeLines(enc2utf8(prompt), f$prompt, useBytes = TRUE)
-  p0 <- tryCatch(read_project(path), error = function(e) NULL)
   saveRDS(list(files = snapshot_files(path),
                seen = if (!is.null(p0) && identical(p0$state, "ok")) seen_snapshot(p0)),
           f$before)
   meta <- list(turn = turn, prompt = prompt, extra = as.list(extra),
                started = format(Sys.time(), "%Y-%m-%d %H:%M:%S"),
                status = "running", session_in = st$session_id,
-               cost_before = st$cost_total %||% 0, model = cfg$model, effort = cfg$effort)
+               cost_before = st$cost_total %||% 0, model = cfg$model, effort = cfg$effort,
+               phase = phase, new_phase = new_phase)
   write_json_file(meta, f$meta)
 
   args <- chat_args(cfg, st$session_id, extra, chat_plugin_dirs(cfg))
@@ -391,6 +407,7 @@ chat_finish <- function(path, dir, turn, status = NULL) {
     st$session_id <- meta$session_out
   }
   if (!is.null(meta$cost_total)) st$cost_total <- meta$cost_total
+  if (!is.null(meta$phase)) st$phase <- meta$phase
   if (!is.null(ev$context)) st$context <- ev$context
   if (!is.null(ev$model)) st$model <- ev$model
   if (!is.null(ev$window)) st$window <- ev$window
@@ -639,6 +656,8 @@ turn_ui <- function(path, dir, turn, latest = TRUE) {
   flush()
   foot <- turn_footer(meta, turn, latest)
   htmltools::div(class = paste("th-turn", if (running) "th-turn-running"),
+    if (isTRUE(meta$new_phase)) htmltools::div(class = "th-chat-compact",
+      "\u9032\u5165\u65b0\u7684\u4e00\u671f\uff0c\u9019\u53e5\u958b\u4e86\u65b0\u5c0d\u8a71\uff1aClaude \u5f9e plan.md\u3001log.md\u3001tests.md \u63a5\u7e8c\uff0c\u4e0d\u8b80\u4e4b\u524d\u7684\u5c0d\u8a71\u3002"),
     htmltools::div(class = "th-chat-user",
       htmltools::span(class = "th-chat-when", meta$started %||% ""),
       htmltools::div(meta$prompt %||% "")),
