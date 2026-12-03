@@ -41,7 +41,9 @@ test_that("the buttons ask for the right mode", {
              mapped = FALSE, answered = FALSE, has_plan = FALSE)
   h <- as.character(intake_source_ui(st))
   expect_true(grepl("source/a.docx", h, fixed = TRUE))
-  expect_false(grepl("source/a.md", h, fixed = TRUE))   # the text copy of the Word file
+  # the text copy is named with the Word file (Claude cannot open .docx), not alone
+  expect_true(grepl("source/a.docx\uff08\u6587\u5b57\u7248 source/a.md\uff09", h, fixed = TRUE))
+  expect_false(grepl("\u3001source/a.md", h, fixed = TRUE))
   expect_equal(lengths(regmatches(h, gregexpr("data-prompt", h))), 2)
   h2 <- as.character(intake_rounds_ui(modifyList(st, list(mapped = TRUE))))
   expect_true(grepl("response.md", h2, fixed = TRUE))
@@ -59,4 +61,10 @@ test_that("a Word manuscript gets a text copy", {
   r <- intake_files(p, docx, "draft.docx", "manuscript", bin)
   expect_match(r$text, "^source/.*draft\\.md$")
   expect_match(paste(readLines(file.path(p, r$text)), collapse = " "), "draft")
+})
+
+test_that("a Word manuscript is named with its text copy", {
+  x <- intake_list(c("source/a.docx", "source/a.md", "source/b.pdf", "source/c.docx"))
+  expect_equal(x, "source/a.docx\uff08\u6587\u5b57\u7248 source/a.md\uff09\u3001source/b.pdf\u3001source/c.docx")
+  expect_equal(intake_list("source/own.md"), "source/own.md")
 })

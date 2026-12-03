@@ -26,14 +26,15 @@ find_mentor_plugin <- function(claude_dir = th_claude_dir()) {
   ""
 }
 
-# Where the mentor skills are: "skills" (in the skills folder), "plugin"
-# (named in the settings or installed with /plugin install), or ""
+# Where mentor is, the one rule for the chat and the check: the plugin
+# folder named in the settings, else the skills folder, else a mentor
+# installed with /plugin install. kind is "plugin", "skills" or "".
 mentor_found <- function(cfg = chat_config()) {
+  mp <- path.expand(cfg$mentor_plugin %||% "")
+  if (nzchar(mp) && dir.exists(file.path(mp, ".claude-plugin"))) return(c(kind = "plugin", path = norm_path(mp)))
   skills <- path.expand(cfg$skills_dir %||% "")
   if (nzchar(skills) && file.exists(file.path(skills, "mentor", "SKILL.md")))
     return(c(kind = "skills", path = norm_path(skills)))
-  mp <- path.expand(cfg$mentor_plugin %||% "")
-  if (nzchar(mp) && dir.exists(file.path(mp, ".claude-plugin"))) return(c(kind = "plugin", path = norm_path(mp)))
   mp <- find_mentor_plugin()
   if (nzchar(mp)) return(c(kind = "plugin", path = mp))
   c(kind = "", path = "")

@@ -143,6 +143,15 @@ test_that("a turn runs, is recorded, and reports what changed", {
   expect_true("--resume" %in% readLines(file.path(s$proj, "fake-args.txt")))
   set_chat_config(phase_chat = TRUE)
 
+  # a new phase whose claude fails to start keeps the old conversation
+  st <- chat_state(dir); st$phase <- "start"; st$session_id <- "sess-keep"
+  write_json_file(st, file.path(dir, "chat.json"))
+  bad <- file.path(withr::local_tempdir(), "claude"); writeLines("not a program", bad)
+  Sys.chmod(bad, "644")
+  cfg <- chat_config(); cfg$claude <- bad
+  expect_error(chat_send(s$proj, "next phase", cfg = cfg))
+  expect_equal(chat_state(dir)$session_id, "sess-keep")
+
   # a new conversation drops the session
   chat_new_session(s$proj)
   expect_null(chat_state(dir)$session_id)
@@ -269,4 +278,15 @@ test_that("renders use the pandoc bundled with quarto", {
   expect_equal(strsplit(ce[["PATH"]], .Platform$path.sep)[[1]][1], quarto_pandoc_dir(q))
   withr::local_envvar(RSTUDIO_PANDOC = "/mine")
   expect_named(pandoc_env(q, "/a"), "PATH")
+})
+
+test_that("claude gets exactly one non-empty LANG", {
+  withr::local_envvar(LANG = "")
+  e <- chat_env(quarto = "")
+  expect_equal(sum(names(e) == "LANG"), 1)
+  expect_equal(e[["LANG"]], "en_US.UTF-8")
+  withr::local_envvar(LANG = "zh_TW.UTF-8")
+  e <- chat_env(quarto = "")
+  expect_equal(sum(names(e) == "LANG"), 1)
+  expect_equal(e[["LANG"]], "zh_TW.UTF-8")
 })

@@ -1,6 +1,6 @@
 Package: treehouse
 Title: Local Dashboard for Mentor Paper Projects
-Version: 0.16.1
+Version: 0.16.2
 Authors@R: person("treehouse", "authors", role = c("aut", "cre"),
     email = "maintainer@example.com")
 Description: A local Shiny app that reads the project files kept by the
@@ -14,7 +14,7 @@ Description: A local Shiny app that reads the project files kept by the
     English, the layout of the Bulletin of Educational Psychology for
     Chinese, each figure and table on its own page, without changing the
     project folder. Supports
-    the file format of mentor 8.1.
+    the file format of mentor 8.1 to 8.6.
 License: MIT + file LICENSE
 Encoding: UTF-8
 Depends: R (>= 4.2)

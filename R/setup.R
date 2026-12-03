@@ -46,13 +46,22 @@ th_shortcut_apps <- function(windows = .Platform$OS.type == "windows") {
     list(id = "treehouse", name = "treehouse",
          expr = "treehouse::run_app(launch.browser = TRUE)",
          tip = paste0("\u96d9\u64ca\u958b\u555f treehouse\uff1b\u95dc\u6389", window, "\u5c31\u6703\u95dc\u9589")),
+    # the update reruns the one-line installer, not this R: after R is
+    # upgraded it finds the new R (or installs one), installs treehouse
+    # there and points both shortcuts at it
     list(id = "treehouse-update", name = "treehouse \u66f4\u65b0",
-         expr = "treehouse:::th_shortcut_update()",
+         sh = paste0("(curl -fsSL ", th_install_base, "/unix/install.sh || wget -qO- ",
+                     th_install_base, "/unix/install.sh) | bash; ",
+                     "echo; read -r -p '\u6309 Enter \u95dc\u9589\u9019\u500b\u8996\u7a97\u3002' _"),
+         ps = paste0("[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; ",
+                     "irm ", th_install_base, "/windows/install.ps1 | iex; ",
+                     "Read-Host '\u6309 Enter \u95dc\u9589\u9019\u500b\u8996\u7a97'"),
          tip = paste0("\u96d9\u64ca\u628a treehouse \u66f4\u65b0\u5230\u6700\u65b0\u7248\uff08\u8acb\u5148\u95dc\u6389 treehouse \u7684", window, "\uff09")))
 }
 
-# What the update shortcut runs: the installer in a new R (treehouse is
-# loaded in this one), then wait for Enter so the result can be read.
+# What the update shortcut of treehouse 0.16.0 and 0.16.1 runs (kept so
+# those shortcuts still work; the next update replaces them): the installer
+# in a new R, then wait for Enter so the result can be read.
 th_shortcut_update <- function() {
   th_say("== treehouse \u66f4\u65b0\uff08\u8acb\u5148\u95dc\u6389 treehouse \u7684\u8996\u7a97\uff09")
   url <- paste0(th_install_base, "/install.R")
@@ -69,8 +78,8 @@ th_shortcuts_mac <- function(apps, rscript, dir = NULL) {
   if (is.null(dir)) dir <- file.path(path.expand("~"), "Desktop")
   dir.create(dir, recursive = TRUE, showWarnings = FALSE)
   vapply(apps, function(a) {
-    lines <- enc2utf8(c("#!/bin/bash", paste0("# ", a$tip), "cd \"$HOME\"",
-                        paste(th_sh_quote(rscript), "-e", th_sh_quote(a$expr))))
+    run <- if (!is.null(a$sh)) a$sh else paste(th_sh_quote(rscript), "-e", th_sh_quote(a$expr))
+    lines <- enc2utf8(c("#!/bin/bash", paste0("# ", a$tip), "cd \"$HOME\"", run))
     # An R in the C locale cannot open a file with a Chinese name: use the id
     path <- file.path(dir, paste0(a$name, ".command"))
     ok <- tryCatch({ writeLines(lines, path, useBytes = TRUE); TRUE }, error = function(e) FALSE)
@@ -95,7 +104,7 @@ th_shortcut_desktop <- function(a, rscript) {
   dq <- function(x) paste0("\"", gsub("([\"`$\\\\])", "\\\\\\1", x), "\"")
   c("[Desktop Entry]", "Type=Application", "Version=1.0",
     paste0("Name=", a$name), paste0("Comment=", a$tip),
-    paste0("Exec=", dq(rscript), " -e ", dq(a$expr)),
+    paste0("Exec=", if (!is.null(a$sh)) paste("bash -c", dq(a$sh)) else paste(dq(rscript), "-e", dq(a$expr))),
     "Terminal=true", "Icon=utilities-terminal", "Categories=Education;")
 }
 
@@ -133,8 +142,12 @@ th_shortcut_ps <- function(apps, rscript, dir = NULL) {
   one <- function(a) c(
     "$tmp = Join-Path $dir 'treehouse-shortcut.lnk'",
     "$l = $sh.CreateShortcut($tmp)",
-    sprintf("$l.TargetPath = %s", q(rscript)),
-    sprintf("$l.Arguments = %s", q(sprintf('-e "%s"', a$expr))),
+    if (!is.null(a$ps)) c(
+      "$l.TargetPath = (Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe')",
+      sprintf("$l.Arguments = %s", q(sprintf('-NoProfile -ExecutionPolicy Bypass -Command "%s"', a$ps))))
+    else c(
+      sprintf("$l.TargetPath = %s", q(rscript)),
+      sprintf("$l.Arguments = %s", q(sprintf('-e "%s"', a$expr)))),
     "$l.WorkingDirectory = $env:USERPROFILE",
     sprintf("if (Test-Path %s) { $l.IconLocation = %s }", q(win(icon)), q(paste0(win(icon), ",0"))),
     sprintf("$l.Description = %s", q(a$tip)),

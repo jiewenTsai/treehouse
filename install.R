@@ -90,25 +90,40 @@ local({
 
   tarball <- Sys.getenv("TREEHOUSE_TARBALL", "")
   label <- tarball
+  sha <- NA_character_
+  json_field <- function(f, key) {
+    j <- paste(readLines(f, warn = FALSE), collapse = "")
+    m <- regmatches(j, regexpr(sprintf("\"%s\" *: *\"[^\"]+\"", key), j))
+    if (length(m)) sub(".*\"([^\"]+)\"$", "\\1", m) else NA_character_
+  }
   if (!nzchar(tarball) && channel == "release") {
     api <- tempfile(fileext = ".json")
-    tag <- if (fetch(sprintf("https://api.github.com/repos/%s/releases/latest", gh), api)) {
-      j <- paste(readLines(api, warn = FALSE), collapse = "")
-      m <- regmatches(j, regexpr("\"tag_name\" *: *\"[^\"]+\"", j))
-      if (length(m)) sub(".*\"([^\"]+)\"$", "\\1", m) else NA
-    } else NA
-    if (is.na(tag)) {
-      say("   \u627e\u4e0d\u5230 GitHub \u4e0a\u7684 release\uff0c\u6539\u88dd main \u5206\u652f\u7684\u7248\u672c")
-      channel <- "main"
-    } else {
-      tarball <- sprintf("https://github.com/%s/archive/refs/tags/%s.tar.gz", gh, tag)
-      label <- paste("release", tag)
-    }
+    tag <- if (fetch(sprintf("https://api.github.com/repos/%s/releases/latest", gh), api))
+      json_field(api, "tag_name") else NA_character_
+    # the API allows 60 calls an hour per address (a classroom can use them
+    # up); the release page redirects to the tag without it
+    if (is.na(tag)) tag <- tryCatch({
+      h <- curlGetHeaders(sprintf("https://github.com/%s/releases/latest", gh), redirect = FALSE)
+      loc <- grep("^location:", h, ignore.case = TRUE, value = TRUE)[1]
+      if (!is.na(loc) && grepl("/releases/tag/", loc)) trimws(sub("^.*/releases/tag/", "", loc)) else NA_character_
+    }, error = function(e) NA_character_)
+    if (is.na(tag))
+      stop("\u627e\u4e0d\u5230 GitHub \u4e0a\u7684 release\u3002\u6aa2\u67e5\u7db2\u8def\u5f8c\u518d\u8cbc\u4e00\u6b21\uff1b",
+           "\u8981\u88dd main \u5206\u652f\u5c31\u5148\u8a2d TREEHOUSE_CHANNEL=main\u3002", call. = FALSE)
+    tarball <- sprintf("https://github.com/%s/archive/refs/tags/%s.tar.gz", gh, tag)
+    label <- paste("release", tag)
   }
   if (!nzchar(tarball)) {
-    tarball <- sprintf("https://github.com/%s/archive/refs/heads/main.tar.gz", gh)
-    label <- "main"
+    # the commit on main: a push that keeps the version number still counts
+    api <- tempfile(fileext = ".json")
+    if (fetch(sprintf("https://api.github.com/repos/%s/commits/main", gh), api))
+      sha <- json_field(api, "sha")
+    tarball <- if (is.na(sha)) sprintf("https://github.com/%s/archive/refs/heads/main.tar.gz", gh) else
+      sprintf("https://github.com/%s/archive/%s.tar.gz", gh, sha)
+    label <- if (is.na(sha)) "main" else paste("main", substr(sha, 1, 7))
   }
+  sha_file <- file.path(home, "installed-commit")
+  sha_had <- if (file.exists(sha_file)) readLines(sha_file, warn = FALSE)[1] else NA_character_
 
   # 2. treehouse and the packages it needs
   say("== 1/4 \u5b89\u88dd treehouse\uff08", label, "\uff1b\u7b2c\u4e00\u6b21\u7d04 2-5 \u5206\u9418\uff0c\u8acb\u4e0d\u8981\u95dc\u6389 R\uff09")
@@ -144,8 +159,11 @@ local({
     install.packages(todo, lib = lib, repos = repos)
   }
 
-  if (!is.na(have) && package_version(have) >= package_version(want) &&
-      !nzchar(Sys.getenv("TREEHOUSE_FORCE"))) {
+  same <- !is.na(have) && package_version(have) >= package_version(want) &&
+    (is.na(sha) || identical(sha, sha_had))
+  # main with no commit known: install anyway, it is quick
+  if (asked == "main" && is.na(sha) && !nzchar(Sys.getenv("TREEHOUSE_TARBALL"))) same <- FALSE
+  if (same && !nzchar(Sys.getenv("TREEHOUSE_FORCE"))) {
     say("   treehouse ", have, " \u5df2\u7d93\u88dd\u597d\u4e86\uff08", label, " \u662f ", want, "\uff09")
   } else {
     if ("package:treehouse" %in% search() || "treehouse" %in% loadedNamespaces())
@@ -156,6 +174,7 @@ local({
     if (is.na(now) || package_version(now) < package_version(want))
       stop("treehouse \u6c92\u6709\u88dd\u597d\u3002\u95dc\u6389 treehouse \u7684\u8996\u7a97\uff0c\u518d\u8cbc\u4e00\u6b21\u5b89\u88dd\u6307\u4ee4\u3002", call. = FALSE)
     say("   \u2714 treehouse ", now)
+    if (is.na(sha)) unlink(sha_file) else writeLines(sha, sha_file)
   }
 
   # Shortcuts, mentor skills, the check; in a new R, so the new version is used

@@ -1,9 +1,10 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.16.1, for the
-file format of mentor 8.1 (WITHDRAW lines from 8.1.2, the adversarial report from 8.2,
-the writing language and returned Word from 8.4).
+mentor skills in Claude Code. Version 0.16.2, for the
+file format of mentor 8.1 to 8.6 (WITHDRAW lines from 8.1.2, the adversarial report from 8.2,
+the writing language and returned Word from 8.4, a new conversation per phase from 8.5,
+manuscripts from elsewhere and review rounds from 8.6).
 
 treehouse shows every project on one page: its phase, the 21-day countdown
 of phase 1, the decision point, the five gates and the one next action.
@@ -20,7 +21,8 @@ through `kit_brand()`.
 
 One line. It installs R when R is missing or too old, then treehouse and
 the packages it needs, puts two shortcuts on the desktop (**treehouse**
-opens the app; **treehouse 更新** updates it), installs the mentor skills
+opens the app; **treehouse 更新** runs this installer again, so after an R
+upgrade it moves treehouse to the new R), installs the mentor skills
 into `~/.claude/skills` when none are found, and checks the computer for
 Claude Code, Quarto and the mentor skills. Running it again is safe.
 
@@ -405,6 +407,7 @@ people.
 
 ## Not yet
 
-- A real test on Windows and Ubuntu (the chat uses `claude.cmd` through
-  `cmd.exe` on Windows; not yet run there).
+- The chat on Windows (it uses `claude.cmd` through `cmd.exe`) and anything
+  on Ubuntu: not yet run there. On Windows the installer, the update
+  shortcut and the check have run.
 - PDF output.

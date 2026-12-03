@@ -144,9 +144,7 @@ chat_server <- function(input, output, session, cur) {
           "\u3002\u88ab\u64cb\u4e0b\u6642\u6703\u5217\u51fa\u4f86\uff0c\u53ef\u4ee5\u300c\u5141\u8a31\u4e00\u6b21\u518d\u8a66\u300d\u3002"),
         htmltools::div(htmltools::tags$b("\u4e0d\u80fd\uff1a"),
           "\u78b0\u9019\u500b\u8cc7\u6599\u593e\u4ee5\u5916\u7684\u6a94\u3001\u7528\u9023\u63a5\u5668\uff08Gmail\u3001\u884c\u4e8b\u66c6\u3001Notion \u90fd\u95dc\u6389\uff09\u3002"),
-        if (!nzchar(c$mentor_plugin)) htmltools::div(class = "th-firstprob",
-          "\u9084\u6c92\u6307\u5b9a mentor \u5916\u639b\u7684\u8cc7\u6599\u593e\uff1a\u6703\u7528 ", htmltools::code(c$skills_dir),
-          " \u88e1\u7684 skill\u3002"),
+        mentor_note_ui(mentor_found(c)),
         if (length(st_skills <- unlist(chat_state(chat_dir(p$path))$skills)))
           htmltools::div(htmltools::tags$b("\u4e0a\u4e00\u8f2a\u80fd\u7528\u7684 skill\uff1a"),
             htmltools::span(class = "th-chat-skills", paste0("/", st_skills, collapse = "  "))),
@@ -388,4 +386,13 @@ usage_line <- function(u) {
   }),
   htmltools::div(class = "kit-hint", paste0("\u7528\u91cf\u662f ", substr(u$seen %||% "", 6, 16),
     " \u90a3\u4e00\u53e5\u7684\u6578\u5b57\uff0c\u6bcf\u9001\u4e00\u53e5\u66f4\u65b0\u3002\u5c0d\u8a71\u6eff\u4e86\u6703\u81ea\u52d5\u58d3\u7e2e\u3002")))
+}
+
+# Which mentor the chat uses, from the same rule as the chat itself
+mentor_note_ui <- function(found) {
+  if (!nzchar(found[["kind"]])) return(htmltools::div(class = "th-firstprob",
+    "\u6c92\u627e\u5230 mentor\uff1a\u5728 R \u88e1\u57f7\u884c ",
+    htmltools::code("treehouse::treehouse_install_mentor()"), " \u5b89\u88dd\u3002"))
+  htmltools::div(htmltools::tags$b("mentor\uff1a"), htmltools::code(found[["path"]]),
+    if (found[["kind"]] == "plugin") "\uff08\u5916\u639b\uff09" else "\uff08skill \u8cc7\u6599\u593e\uff09")
 }

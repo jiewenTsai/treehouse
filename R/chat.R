@@ -148,14 +148,9 @@ prepare_skill_plugin <- function(cfg) {
 }
 
 chat_plugin_dirs <- function(cfg) {
-  mp <- path.expand(cfg$mentor_plugin %||% "")
-  # a mentor installed with /plugin install, when the skills folder has none
-  if (!nzchar(mp) && !file.exists(file.path(path.expand(cfg$skills_dir %||% ""), "mentor", "SKILL.md"))) {
-    mp <- find_mentor_plugin()
-    cfg$mentor_plugin <- mp
-  }
-  c(if (nzchar(mp) && dir.exists(file.path(mp, ".claude-plugin"))) norm_path(mp),
-    prepare_skill_plugin(cfg))
+  found <- mentor_found(cfg)
+  cfg$mentor_plugin <- if (found[["kind"]] == "plugin") found[["path"]] else ""
+  c(if (nzchar(cfg$mentor_plugin)) cfg$mentor_plugin, prepare_skill_plugin(cfg))
 }
 
 # The command line for one turn. The prompt goes in on stdin.
@@ -228,8 +223,10 @@ write_json_file <- function(x, f) {
 
 phase_rank <- function(tab) match(tab, c("start", "p1", "p2", "p3"), nomatch = 0L)
 
-chat_state <- function(dir) read_json_file(file.path(dir, "chat.json"),
-  list(session_id = NULL, cost_total = 0, context = 0, turns = 0))
+# A conversation with no turns yet
+chat_empty_state <- function() list(session_id = NULL, cost_total = 0, context = 0, turns = 0)
+
+chat_state <- function(dir) read_json_file(file.path(dir, "chat.json"), chat_empty_state())
 
 #' Start a new conversation for a project
 #'
@@ -239,8 +236,7 @@ chat_state <- function(dir) read_json_file(file.path(dir, "chat.json"),
 #' @keywords internal
 chat_new_session <- function(path) {
   d <- chat_dir(path)
-  write_json_file(list(session_id = NULL, cost_total = 0, context = 0, turns = 0),
-                  file.path(d, "chat.json"))
+  write_json_file(chat_empty_state(), file.path(d, "chat.json"))
   invisible(TRUE)
 }
 
@@ -278,7 +274,10 @@ chat_env <- function(quarto = quarto_bin()) {
   }
   pe <- pandoc_env(quarto, e[["PATH"]] %||% "")
   for (k in names(pe)) e[[k]] <- pe[[k]]
-  c(stats::setNames(as.character(e), names(e)), LANG = if (nzchar(Sys.getenv("LANG"))) Sys.getenv("LANG") else "en_US.UTF-8")
+  # one LANG, set when missing or empty (a second LANG entry would be
+  # ambiguous)
+  if (!"LANG" %in% names(e) || !nzchar(e[["LANG"]])) e[["LANG"]] <- "en_US.UTF-8"
+  stats::setNames(as.character(e), names(e))
 }
 
 #' Send a message to Claude about a project
@@ -310,10 +309,9 @@ chat_send <- function(path, prompt, extra = character(), cfg = chat_config()) {
   phase <- if (!is.null(p0) && identical(p0$state, "ok")) unname(current_tab(p0))
   new_phase <- isTRUE(cfg$phase_chat) && !is.null(st$session_id) && !is.null(phase) &&
     !is.null(st$phase) && phase_rank(phase) > phase_rank(st$phase)
-  if (new_phase) {
-    st <- list(session_id = NULL, cost_total = 0, context = 0, turns = 0)
-    write_json_file(st, file.path(dir, "chat.json"))
-  }
+  # chat.json is reset only once claude has started, so a failed start
+  # keeps the old conversation
+  if (new_phase) st <- chat_empty_state()
   turns <- chat_turns(dir)
   turn <- sprintf("%04d", if (length(turns)) as.integer(max(turns)) + 1L else 1L)
   f <- turn_files(dir, turn)
@@ -340,6 +338,7 @@ chat_send <- function(path, prompt, extra = character(), cfg = chat_config()) {
     write_json_file(meta, f$meta)
     stop(conditionMessage(px), call. = FALSE)
   }
+  if (new_phase) write_json_file(st, file.path(dir, "chat.json"))
   th_state$runs[[dir]] <- list(px = px, turn = turn)
   turn
 }

@@ -48,3 +48,17 @@ test_that("installing mentor copies its skills and backs up the old ones", {
   cfg <- chat_defaults; cfg$skills_dir <- dir
   expect_equal(mentor_found(cfg)[["kind"]], "skills")
 })
+
+test_that("the chat and the check use the same mentor", {
+  cd <- withr::local_tempdir()
+  withr::local_options(treehouse.claude_dir = cd)
+  sk <- file.path(cd, "skills"); dir.create(file.path(sk, "mentor"), recursive = TRUE)
+  writeLines("x", file.path(sk, "mentor", "SKILL.md"))
+  pl <- file.path(cd, "myplugin"); dir.create(file.path(pl, ".claude-plugin"), recursive = TRUE)
+  cfg <- chat_defaults; cfg$skills_dir <- sk
+  expect_equal(mentor_found(cfg)[["kind"]], "skills")
+  expect_false(any(grepl("myplugin", chat_plugin_dirs(cfg))))
+  cfg$mentor_plugin <- pl
+  expect_equal(mentor_found(cfg)[["path"]], norm_path(pl))
+  expect_equal(chat_plugin_dirs(cfg)[1], norm_path(pl))
+})

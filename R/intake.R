@@ -87,10 +87,18 @@ intake_state <- function(path) {
        has_plan = file.exists(file.path(path, "plan.md")))
 }
 
-# The files to name in a request: a Word file's text copy when there is one
-intake_list <- function(x) {
-  f <- ifelse(is.na(x$text), x$file, paste0(x$file, "\uff08\u6587\u5b57\u7248 ", x$text, "\uff09"))
-  paste(f, collapse = "\u3001")
+# The files to name in a request. Claude cannot open a Word file in the
+# chat (no shell, no pandoc), so a .docx is named with its text copy beside
+# it, and the copy is not listed on its own.
+intake_list <- function(files) {
+  docx <- files[grepl("\\.docx$", files, ignore.case = TRUE)]
+  md <- sub("\\.docx$", ".md", docx, ignore.case = TRUE)
+  copy <- stats::setNames(ifelse(md %in% files, md, NA_character_), docx)
+  shown <- files[!files %in% copy[!is.na(copy)]]
+  paste(vapply(shown, function(f) {
+    m <- if (f %in% names(copy)) copy[[f]] else NA
+    if (is.na(m)) f else paste0(f, "\uff08\u6587\u5b57\u7248 ", m, "\uff09")
+  }, ""), collapse = "\u3001")
 }
 
 # ---- the requests the buttons send -------------------------------------------
@@ -164,8 +172,7 @@ intake_review_ui <- function() {
 
 intake_source_ui <- function(st) {
   if (!length(st$source)) return(NULL)
-  shown <- st$source[!grepl("\\.md$", st$source) | !sub("\\.md$", ".docx", st$source) %in% st$source]
-  files <- paste(shown, collapse = "\u3001")
+  files <- intake_list(st$source)
   htmltools::div(
     htmltools::p(paste0("source/ \u88e1\u7684\u7a3f\u5b50\uff1a", files)),
     htmltools::div(class = "th-intake-btns",
