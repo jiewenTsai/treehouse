@@ -1,7 +1,7 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.2.0, for the
+mentor skills in Claude Code. Version 0.3.0, for the
 file format of mentor 8.1 (WITHDRAW lines from 8.1.2).
 
 treehouse shows every project on one page: its phase, the 21-day countdown
@@ -109,6 +109,41 @@ that allows exactly that command for one turn and asks Claude to go on.
   `set_chat_config()`): the mentor plugin folder, the model, a spending
   cap per turn (default US$3), and whether the web is allowed.
 
+## Packing a project
+
+The "pack and export" tab (打包匯出) downloads a project as a zip file.
+The project folder is only read.
+
+| Package | What is in it | For |
+|---|---|---|
+| Review | every project file, a check sheet, a README, a manifest | the author, an adviser, a co-author |
+| Supplement | `report/` and `figures/`, an English README, a manifest | a journal or OSF |
+
+Hidden files and folders (such as `.git`) are left out. `MANIFEST.tsv`
+lists the size and md5 of every file, so a reader can tell that nothing
+changed on the way.
+
+The check sheet (`CHECKLIST.md`, made by `check_sheet()`) lists what a person should check
+before trusting a draft. Parts of it are filled in from the files:
+
+- every decimal and percentage in the manuscript, and where it was found
+  in `report/` or `plan.md` (or that it was not found);
+- the md5 sums in `report/VERSION` against the files now;
+- every citation key with the sentence that uses it and its `.bib`
+  entry, and keys missing from the `.bib`;
+- from `log.md`: when thresholds were set, when the tree was frozen, the
+  first result, and any REREAD or threshold change after a result;
+- sentences with strong words (prove, always, clearly);
+- the manuscript's headings, for an oral check of each section.
+
+A found number only means the value appears in a report file; the
+author still opens a few to see that it is the same quantity. Checking
+the method itself and reading the cited sources stay with the author.
+
+Before sharing a supplement, take out any data in `report/` that may not
+be made public; the tab warns when `report/data/` or `report/raw/` has
+files.
+
 ## Try it
 
 ```r
@@ -124,4 +159,4 @@ people.
 - One-click buttons for common requests (status, gates, cold read).
 - A real test on Windows and Ubuntu (the chat uses `claude.cmd` through
   `cmd.exe` on Windows; not yet run there).
-- 0.3.0: rendering the draft to Word from the app.
+- Rendering the draft to Word from the app (needs Quarto).

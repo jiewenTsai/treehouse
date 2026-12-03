@@ -1,6 +1,6 @@
 Package: treehouse
 Title: Local Dashboard for Mentor Paper Projects
-Version: 0.2.0
+Version: 0.3.0
 Authors@R: person("treehouse", "authors", role = c("aut", "cre"),
     email = "maintainer@example.com")
 Description: A local Shiny app that reads the project files kept by the
@@ -8,7 +8,9 @@ Description: A local Shiny app that reads the project files kept by the
     and shows each paper project: its phase and countdown, decision point,
     gates, hypothesis tree and log. The app itself only reads project
     files; Claude Code, run in a terminal or from the app's chat tab with
-    its tools limited by command-line flags, is the only writer. Supports
+    its tools limited by command-line flags, is the only writer. The
+    app can pack a project into a zip file, with a check sheet for the
+    author, without changing the project folder. Supports
     the file format of mentor 8.1.
 License: MIT + file LICENSE
 Encoding: UTF-8
@@ -25,7 +27,8 @@ Imports:
     tools,
     processx,
     jsonlite,
-    commonmark
+    commonmark,
+    zip
 Remotes:
     jiewenTsai/kitDesign
 Suggests:

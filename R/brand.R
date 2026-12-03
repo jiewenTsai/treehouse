@@ -205,6 +205,13 @@ details > summary { color: #f8f8f2; }
 .th-turn { border-top: 1.5px solid var(--th-edge); padding: 14px 0; }
 .th-chat-user { background: var(--th-raise); border-radius: 8px; padding: 10px 14px; }
 .th-chat-user > div { white-space: pre-wrap; }
+/* export tab: the check sheet */
+.th-warn { color: #ffb86c; padding-left: 1.2em; }
+.th-sheet table { width: 100%; margin: .5em 0 1em; border-collapse: collapse; font-size: .9em; }
+.th-sheet th, .th-sheet td { border: 1px solid var(--th-edge); padding: .3em .5em; vertical-align: top; }
+.th-sheet th { background: var(--th-raise); }
+.th-sheet td:nth-child(2) { white-space: nowrap; }
+.th-sheet h1 { font-size: 1.3em; } .th-sheet h2 { font-size: 1.1em; margin-top: 1.2em; }
 .th-chat-when { display: block; font-size: .75rem; color: var(--th-muted); margin-bottom: 2px; }
 .th-chat-claude { padding: 8px 2px 0 2px; line-height: 1.7; }
 .th-chat-claude pre { background: #21222c; color: #f8f8f2; padding: 10px; border-radius: 6px; white-space: pre-wrap; }

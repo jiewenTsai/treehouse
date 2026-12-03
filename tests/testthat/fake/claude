@@ -1,2 +1,6 @@
 #!/bin/sh
-exec Rscript "$(dirname "$0")/fake-claude.R" "$@"
+# R CMD check --as-cran puts a stub Rscript on PATH and sets R_TESTS to a
+# relative file; use the real Rscript and drop R_TESTS
+unset R_TESTS
+R="${R_HOME:+$R_HOME/bin/}Rscript"
+exec "$R" "$(dirname "$0")/fake-claude.R" "$@"

@@ -2,7 +2,10 @@
 
 export(add_project)
 export(chat_config)
+export(check_sheet)
 export(create_project)
+export(export_files)
+export(export_project)
 export(install_service)
 export(list_projects)
 export(read_log)

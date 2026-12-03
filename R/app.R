@@ -95,7 +95,8 @@ load_all_projects <- function() {
 
 project_tabs <- c(tree = "\u5047\u8a2d\u6a39", chat = "\u548c Claude \u5c0d\u8a71",
                   log = "\u7d00\u9304", report = "\u5831\u544a\u8207\u5716",
-                  paper = "\u7a3f\u5b50", plan = "plan.md")
+                  paper = "\u7a3f\u5b50", export = "\u6253\u5305\u532f\u51fa",
+                  plan = "plan.md")
 
 app_ui <- function(request) {
   brand <- treehouse_brand()
@@ -142,6 +143,7 @@ app_ui <- function(request) {
         DT::DTOutput("log_table")),
       shiny::tabPanel("\u5831\u544a\u8207\u5716", value = "report", shiny::uiOutput("report")),
       shiny::tabPanel("\u7a3f\u5b50", value = "paper", shiny::uiOutput("paper")),
+      shiny::tabPanel("\u6253\u5305\u532f\u51fa", value = "export", export_ui()),
       shiny::tabPanel("plan.md", value = "plan", shiny::uiOutput("plan_raw"))
     )
   )
@@ -371,6 +373,7 @@ app_server <- function(poll_ms) {
     })
     ok_cur <- shiny::reactive({ p <- cur(); shiny::req(p$state == "ok"); p })
     chat_server(input, output, session, cur)
+    export_server(input, output, session, cur)
 
     output$scope_line <- shiny::renderUI({
       p <- cur()
