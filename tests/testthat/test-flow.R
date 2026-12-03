@@ -142,3 +142,27 @@ test_that("the report tab reads the newest report version", {
   expect_equal(report_root(e), file.path(e, "report"))
   expect_equal(report_tables(e), "now.csv")
 })
+
+test_that("a project opens on the tab of its current phase", {
+  expect_equal(current_tab(list(state = "not started")), "start")
+  p <- read_project(fx("p1-explore"), today = today)
+  expect_equal(current_tab(p), "p1")
+  p3 <- read_project(fx("p3-form"), today = today)
+  expect_equal(current_tab(p3), "p2")
+  # one phase per tab
+  h <- as.character(flow_ui(p, 1))
+  expect_false(grepl("th-flow-end", h))
+  expect_match(as.character(flow_ui(p, 3:4)), "th-flow-end")
+})
+
+test_that("the start tab shows the top of plan.md and the parent", {
+  d <- tempfile(); dir.create(d)
+  p <- list(path = d, plan = list(raw = c("# T", "Target journal: J", "", "## Phase 1",
+    "### 1. Parent and diff", "Parent: X (2020)", "### 2. Tree", "leaf")))
+  md <- start_summary(p)
+  expect_match(md, "Target journal")
+  expect_match(md, "Parent: X")
+  expect_false(grepl("leaf", md))
+  writeLines("framing A", file.path(d, "framings.md"))
+  expect_match(start_summary(p), "framing A")
+})

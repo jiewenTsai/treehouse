@@ -10,7 +10,7 @@ chat_config()
 set_chat_config(...)
 }
 \arguments{
-\item{...}{Settings to change: `claude`, `model`, `effort`, `web`, `budget_usd`,
+\item{...}{Settings to change: `claude`, `model`, `effort`, `web`, `run_r`, `budget_usd`,
 `mentor_plugin`, `skills_dir`.}
 }
 \value{

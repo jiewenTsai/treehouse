@@ -108,7 +108,7 @@ flow_steps <- function(p) {
 
 phase_names <- c("0" = "\u958b\u59cb", "1" = "\u7b2c 1 \u671f \u63a2\u7d22\uff08\u2264 21 \u5929\uff09",
                  "2" = "\u7b2c 2 \u671f \u5f62\u6210\uff081 \u5929\uff09",
-                 "3" = "\u7b2c 3 \u671f \u7cbe\u4fee\uff08\u7d04 1 \u9031\uff09",
+                 "3" = "\u7b2c 3 \u671f \u4fee\u8a02\uff08\u7d04 1 \u9031\uff09",
                  "4" = "\u7d50\u675f")
 phase_hints <- c(
   "0" = "\u5148\u548c Claude \u628a\u60f3\u6cd5\u8ac7\u6e05\u695a\uff0c\u518d\u9032\u8a08\u756b\u3002",
@@ -117,7 +117,25 @@ phase_hints <- c(
   "3" = "\u4f60\u6539\uff0cClaude \u6f64\uff1b\u6539\u6a39\u8981\u8a18 REOPEN\u3002",
   "4" = "\u8cc7\u6599\u593e\u548c\u6a94\u6848\u90fd\u4e0d\u6703\u52d5\uff0c\u53ea\u6539 treehouse \u7684\u6e05\u55ae\u3002")
 
-flow_ui <- function(p) {
+# The tab of each phase: the end of the flow sits with phase 3
+phase_tabs <- c("0" = "start", "1" = "p1", "2" = "p2", "3" = "p3", "4" = "p3")
+
+#' The tab of the phase the project is in now
+#'
+#' The phase of the first step not yet done; a project that is not started
+#' is at the start, one with every step done is in phase 3.
+#' @param p A project from [read_project()].
+#' @return "start", "p1", "p2" or "p3".
+#' @keywords internal
+current_tab <- function(p) {
+  if (!identical(p$state, "ok")) return("start")
+  s <- flow_steps(p)
+  k <- s$phase[s$current][1]
+  if (is.na(k)) return("p3")
+  phase_tabs[[as.character(k)]]
+}
+
+flow_ui <- function(p, phases = 0:4) {
   s <- flow_steps(p)
   ph <- if (identical(p$state, "ok")) p$plan$phase$number %||% NA else 0
   cur_phase <- s$phase[s$current][1]
@@ -125,14 +143,14 @@ flow_ui <- function(p) {
     cls <- function(primary) paste("btn btn-sm th-step-btn", if (primary) "btn-primary")
     switch(r$act,
       none = NULL,
-      export = htmltools::tags$button(type = "button", class = "btn btn-sm th-step-btn",
-        onclick = "Shiny.setInputValue('tabs_go', 'export', {priority: 'event'})",
+      export = htmltools::tags$button(type = "button", class = paste("btn btn-sm th-step-btn", if (r$current) "btn-primary"),
+        onclick = "thGoTo('p3', 'th-word')",
         "\u53bb\u7d44\u88dd"),
       manage = htmltools::tags$button(type = "button", class = "btn btn-sm th-step-btn",
         onclick = "Shiny.setInputValue('manage', Math.random(), {priority: 'event'})",
         "\u7ba1\u7406"),
       paper = htmltools::tags$button(type = "button", class = paste("btn btn-sm th-step-btn", if (r$current) "btn-primary"),
-        onclick = "Shiny.setInputValue('tabs_go', 'paper', {priority: 'event'})",
+        onclick = "thGoTo('p3', 'th-return')",
         "\u4ea4\u56de\u6539\u7a3f"),
       fill = htmltools::tags$button(type = "button",
         class = paste("btn btn-sm th-fill-btn", if (r$current) "btn-primary"),
@@ -145,8 +163,8 @@ flow_ui <- function(p) {
         htmltools::tags$button(type = "button", class = "btn btn-sm th-step-btn th-step-again",
           `data-prompt` = r$prompt, title = r$prompt, "\u518d\u505a\u4e00\u6b21"))
   }
-  htmltools::div(class = "th-flow",
-    lapply(0:4, function(k) {
+  htmltools::div(class = paste("th-flow", if (length(phases) <= 2) "th-flow-one"),
+    lapply(phases, function(k) {
       sk <- s[s$phase == k, ]
       here <- (!is.na(ph) && ph == k) || identical(cur_phase, k)
       htmltools::div(class = paste("th-flow-phase", if (k %in% c(0, 4)) "th-flow-end",
@@ -168,6 +186,17 @@ flow_ui <- function(p) {
 # A step's button sends its request through the chat panel, so the turn
 # shows there like any other message
 flow_js <- "
+// open a tab and scroll to a part of it (an element id)
+function thGoTo(tab, id){
+  Shiny.setInputValue('tabs_go', tab, {priority: 'event'});
+  setTimeout(function(){ var e = document.getElementById(id); if (e) e.scrollIntoView({behavior: 'smooth'}); }, 250);
+}
+// mark the tab of the phase the project is in now
+Shiny.addCustomMessageHandler('th_now', function(tab){
+  document.querySelectorAll('[data-kit-tab]').forEach(function(a){
+    a.classList.toggle('th-tab-now', a.getAttribute('data-kit-tab') === tab);
+  });
+});
 $(document).on('click', '.th-step-btn[data-prompt]', function(){
   var t = document.getElementById('chat_text');
   if (!t) return;
@@ -206,4 +235,35 @@ flow_css <- "
 .th-step-label { flex: 1; }
 .th-step-btn { padding: 0 10px; font-size: .8rem; white-space: nowrap; }
 .th-step-again { opacity: .7; }
+.th-flow-one { grid-template-columns: 1fr; }
+a.th-tab-now::after { content: '\\73fe\\5728'; font-size: .68rem; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: #8be9fd; color: #21222c; vertical-align: middle; }
 "
+
+#' What the start tab shows: the idea, the framing and the parent
+#'
+#' The top of plan.md (title, journal, the takeaway, before the first `## `
+#' heading) and its section on the parent paper and the diff, then a
+#' framing file Claude wrote with mentor-framing, if there is one.
+#' @param p A project from [read_project()].
+#' @return Markdown text, "" when there is nothing yet.
+#' @keywords internal
+start_summary <- function(p) {
+  raw <- p$plan$raw %||% character()
+  out <- character()
+  h2 <- grep("^## ", raw)
+  top <- if (length(h2)) raw[seq_len(h2[1] - 1)] else raw
+  if (any(nzchar(trimws(top)))) out <- c(out, top)
+  h <- grep("^#{2,4} ", raw)
+  par <- grep("^#{2,4} .*(Parent|母論文)", raw)[1]
+  if (!is.na(par)) {
+    lvl <- nchar(sub("^(#+).*", "\\1", raw[par]))
+    nxt <- h[h > par & nchar(sub("^(#+).*", "\\1", raw[h])) <= lvl][1]
+    end <- if (is.na(nxt)) length(raw) else nxt - 1
+    out <- c(out, "", raw[par:end])
+  }
+  fr <- file.path(p$path, c("framings.md", "framing.md", "paper/framings.md"))
+  fr <- fr[file.exists(fr)][1]
+  if (!is.na(fr))
+    out <- c(out, "", paste0("## Framing（", basename(fr), "）"), "", read_lines_utf8(fr))
+  paste(out, collapse = "\n")
+}

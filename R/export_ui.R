@@ -7,7 +7,7 @@ export_kind_labels <- c(
 
 export_ui <- function() {
   htmltools::tagList(
-    htmltools::h4("\u7d44\u88dd Word"),
+    htmltools::h4(id = "th-word", "\u7d44\u88dd Word"),
     htmltools::p(class = "kit-hint",
       "\u7528 Quarto \u628a paper/main.qmd \u548c\u5b83 include \u7684\u6a94\u6848\u7d44\u6210\u4e00\u4efd Word\u3002\u5728\u66ab\u5b58\u8cc7\u6599\u593e\u88e1\u505a\uff0c\u5c08\u6848\u8cc7\u6599\u593e\u4e0d\u6703\u88ab\u6539\u52d5\u3002"),
     shiny::uiOutput("word_info"),

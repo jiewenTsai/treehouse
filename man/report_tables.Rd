@@ -2,11 +2,14 @@
 % Please edit documentation in R/manuscript.R
 \name{report_tables}
 \alias{report_tables}
-\title{Result tables of the report: small CSV files under report/}
+\title{Result tables of the report: small CSV files of the current version}
 \usage{
 report_tables(path, max_rows = 200)
 }
+\value{
+Paths relative to report/.
+}
 \description{
-Result tables of the report: small CSV files under report/
+Result tables of the report: small CSV files of the current version
 }
 \keyword{internal}

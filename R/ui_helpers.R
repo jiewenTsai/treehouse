@@ -17,7 +17,7 @@ leaf_state_colors <- function() {
 }
 
 phase_label <- function(n) {
-  lab <- c("1" = "\u7b2c 1 \u671f \u63a2\u7d22", "2" = "\u7b2c 2 \u671f \u5f62\u6210", "3" = "\u7b2c 3 \u671f \u7cbe\u4fee")
+  lab <- c("1" = "\u7b2c 1 \u671f \u63a2\u7d22", "2" = "\u7b2c 2 \u671f \u5f62\u6210", "3" = "\u7b2c 3 \u671f \u4fee\u8a02")
   if (is.na(n)) return("\u671f\u5225\u4e0d\u660e")
   lab[[as.character(n)]]
 }

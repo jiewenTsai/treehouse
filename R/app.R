@@ -93,9 +93,11 @@ load_all_projects <- function() {
   ps
 }
 
-project_tabs <- c(tree = "\u5047\u8a2d\u6a39", report = "\u5831\u544a\u8207\u5716",
-                  paper = "\u7a3f\u5b50", export = "\u6253\u5305\u532f\u51fa",
+project_tabs <- c(start = "\u958b\u59cb", p1 = "\u7b2c 1 \u671f \u63a2\u7d22",
+                  p2 = "\u7b2c 2 \u671f \u5f62\u6210", p3 = "\u7b2c 3 \u671f \u4fee\u8a02",
                   log = "\u7d00\u9304\u8207\u539f\u59cb\u6a94")
+# tabs of earlier versions, for old addresses and bookmarks
+old_tabs <- c(tree = "p1", report = "p1", paper = "p2", export = "p3")
 
 app_ui <- function(request) {
   brand <- treehouse_brand()
@@ -127,41 +129,53 @@ app_ui <- function(request) {
         actions = htmltools::tagList(
           kitDesign::kit_button("open_folder", "\u958b\u555f\u8cc7\u6599\u593e"),
           kitDesign::kit_button("manage", "\u7ba1\u7406"))
-      )
+      ),
+      shiny::uiOutput("next_step"),
+      shiny::uiOutput("changes")
     ),
     shiny::tabsetPanel(
       id = "tabs", type = "hidden",
       shiny::tabPanel("\u6240\u6709\u5c08\u6848", value = "home", home_ui()),
-      shiny::tabPanel("\u5047\u8a2d\u6a39", value = "tree",
-        shiny::uiOutput("flow"),
-        shiny::uiOutput("next_step"),
-        shiny::uiOutput("changes"),
+      shiny::tabPanel(project_tabs[["start"]], value = "start",
+        shiny::uiOutput("flow_start"),
         shiny::uiOutput("overview"),
+        shiny::uiOutput("start_summary")),
+      shiny::tabPanel(project_tabs[["p1"]], value = "p1",
+        shiny::uiOutput("flow_p1"),
         htmltools::h4("\u5047\u8a2d\u6a39"),
         shiny::uiOutput("legend"),
         shiny::uiOutput("tree_list"),
         kitDesign::kit_details_row(kitDesign::kit_detail(
           "\u6a39\u72c0\u5716\uff08\u7e3d\u89bd\uff09",
-          htmltools::div(class = "th-tree th-tree-svg", shiny::uiOutput("tree_svg"))))),
-      shiny::tabPanel("\u5831\u544a\u8207\u5716", value = "report", shiny::uiOutput("report")),
-      shiny::tabPanel("\u7a3f\u5b50", value = "paper",
+          htmltools::div(class = "th-tree th-tree-svg", shiny::uiOutput("tree_svg")))),
+        htmltools::h4(id = "th-report", "\u5831\u544a\u8207\u5716"),
+        shiny::uiOutput("report")),
+      shiny::tabPanel(project_tabs[["p2"]], value = "p2",
+        shiny::uiOutput("flow_p2"),
         htmltools::h4("\u7a3f\u5b50"),
+        htmltools::p(class = "kit-hint", "\u5beb\u7a3f\u6642\u8981\u5c0d\u7684\u5716\u548c\u6578\u5b57\uff0c\u5728",
+          htmltools::tags$a(href = "#", onclick = "thGoTo('p1', 'th-report'); return false;",
+                            "\u7b2c 1 \u671f\u7684\u5831\u544a\u8207\u5716"), "\u3002"),
         shiny::uiOutput("paper_versions"),
-        htmltools::div(class = "th-return",
-          htmltools::h5("\u4ea4\u56de\u4f60\u6539\u904e\u7684 Word"),
+        shiny::uiOutput("paper")),
+      shiny::tabPanel(project_tabs[["p3"]], value = "p3",
+        shiny::uiOutput("flow_p3"),
+        htmltools::div(class = "th-return", id = "th-return",
+          htmltools::h4("\u4ea4\u56de\u4f60\u6539\u904e\u7684 Word"),
           htmltools::p(class = "kit-hint",
-            "\u5728 Word \u88e1\u76f4\u63a5\u6539\uff08\u53ef\u4ee5\u958b\u8ffd\u8e64\u4fee\u8a02\uff09\uff0c\u5b58\u6a94\u5f8c\u5f9e\u9019\u88e1\u4ea4\u56de\u3002treehouse \u628a\u5b83\u5b58\u9032 paper/returned/\uff0c\u8f49\u4e00\u4efd\u6587\u5b57\u7248\uff0c\u518d\u8acb Claude \u5c0d\u7167\u4f75\u56de\u7a3f\u5b50\uff1b\u52d5\u5230\u4e3b\u5f35\u6216\u6578\u5b57\u7684\u5730\u65b9\u6703\u5148\u505c\u4e0b\u4f86\u554f\u4f60\u3002\u4f75\u597d\u4e4b\u5f8c\u5230\u300c\u6253\u5305\u532f\u51fa\u300d\u7d44\u4e00\u4efd\u65b0\u7684 Word\u3002"),
+            "\u5728 Word \u88e1\u76f4\u63a5\u6539\uff08\u53ef\u4ee5\u958b\u8ffd\u8e64\u4fee\u8a02\uff09\uff0c\u5b58\u6a94\u5f8c\u5f9e\u9019\u88e1\u4ea4\u56de\u3002treehouse \u628a\u5b83\u5b58\u9032 paper/returned/\uff0c\u8f49\u4e00\u4efd\u6587\u5b57\u7248\uff0c\u518d\u8acb Claude \u5c0d\u7167\u4f75\u56de\u7a3f\u5b50\uff1b\u52d5\u5230\u4e3b\u5f35\u6216\u6578\u5b57\u7684\u5730\u65b9\u6703\u5148\u505c\u4e0b\u4f86\u554f\u4f60\u3002\u4f75\u597d\u4e4b\u5f8c\uff0c\u5728\u4e0b\u9762\u7d44\u4e00\u4efd\u65b0\u7684 Word\u3002"),
           shiny::fileInput("return_docx", NULL, accept = ".docx", width = "420px",
                            buttonLabel = "\u9078 Word \u6a94\u2026", placeholder = "\u9084\u6c92\u9078"),
           shiny::uiOutput("return_result")),
-        shiny::uiOutput("paper")),
-      shiny::tabPanel("\u6253\u5305\u532f\u51fa", value = "export", export_ui()),
-      shiny::tabPanel("\u7d00\u9304\u8207\u539f\u59cb\u6a94", value = "log",
+        htmltools::hr(),
+        export_ui()),
+      shiny::tabPanel(project_tabs[["log"]], value = "log",
         htmltools::h4("\u7d00\u9304\uff08log.md\uff09"),
         htmltools::p(class = "kit-hint", "\u65b0\u7684\u5728\u4e0a\u9762\u3002\u53ef\u4ee5\u641c\u5c0b\u3002"),
         DT::DTOutput("log_table"),
-        kitDesign::kit_details_row(kitDesign::kit_detail("plan.md \u539f\u6587",
-          shiny::uiOutput("plan_raw"))))
+        kitDesign::kit_details_row(
+          kitDesign::kit_detail("plan.md \u539f\u6587", shiny::uiOutput("plan_raw")),
+          kitDesign::kit_detail("tests.md \u539f\u6587", shiny::uiOutput("tests_raw"))))
     ),
     # Claude stays at the side of every page
     chat_ui()
@@ -261,11 +275,15 @@ app_server <- function(poll_ms) {
     # or a bookmark comes back to the same place
     shiny::observe({
       q <- shiny::parseQueryString(shiny::isolate(session$clientData$url_search))
-      if (!is.null(q$t) && q$t %in% c("home", names(project_tabs)))
+      if (!is.null(q$t) && q$t %in% names(old_tabs)) q$t <- old_tabs[[q$t]]
+      if (!is.null(q$t) && q$t %in% c("home", names(project_tabs))) {
         shiny::updateTabsetPanel(session, "tabs", selected = q$t)
+        # the address names the tab: do not jump to the current phase
+        session$userData$keep_tab <- TRUE
+      }
       # the chat used to be a tab; an old address opens the side panel
       if (identical(q$t, "chat")) {
-        shiny::updateTabsetPanel(session, "tabs", selected = "tree")
+        shiny::updateTabsetPanel(session, "tabs", selected = "start")
         session$sendCustomMessage("chat_open", TRUE)
       }
       if (!is.null(q$p)) start_proj(q$p)
@@ -332,10 +350,23 @@ app_server <- function(poll_ms) {
     open_picker <- folder_server(input, output, session,
       function() tryCatch(list_projects()$path, error = function(e) character()))
 
+    # opening a project goes to the tab of the phase it is in now
+    go_now <- function(nm) {
+      p <- shiny::isolate(all_projects())[[nm]]
+      shiny::updateTabsetPanel(session, "tabs", selected = if (is.null(p)) "start" else current_tab(p))
+    }
     shiny::observeEvent(input$card_click, {
       shiny::updateSelectInput(session, "proj", selected = input$card_click)
-      shiny::updateTabsetPanel(session, "tabs", selected = "tree")
+      go_now(input$card_click)
     })
+    # so does choosing another project in the selector
+    shiny::observeEvent(input$proj, {
+      if (isTRUE(session$userData$keep_tab)) {
+        session$userData$keep_tab <- FALSE
+        return()
+      }
+      if (!identical(shiny::isolate(input$tabs), "home")) go_now(input$proj)
+    }, ignoreInit = TRUE)
 
     shiny::observeEvent(input$add, {
       res <- tryCatch({
@@ -367,7 +398,7 @@ app_server <- function(poll_ms) {
       start_proj(nm)
       reg_version(reg_version() + 1)
       shiny::updateSelectInput(session, "proj", selected = nm)
-      shiny::updateTabsetPanel(session, "tabs", selected = "tree")
+      shiny::updateTabsetPanel(session, "tabs", selected = "start")
     })
 
     shiny::observeEvent(input$open_folder, {
@@ -491,9 +522,18 @@ app_server <- function(poll_ms) {
     })
 
     # the three phases, each step with a button that asks Claude to do it
-    output$flow <- shiny::renderUI({
+    flow_out <- function(phases) shiny::renderUI({
       p <- cur(); shiny::req(p$state %in% c("ok", "not started"))
-      htmltools::tagList(htmltools::h4("\u6d41\u7a0b"), flow_ui(p))
+      flow_ui(p, phases)
+    })
+    output$flow_start <- flow_out(0)
+    output$flow_p1 <- flow_out(1)
+    output$flow_p2 <- flow_out(2)
+    output$flow_p3 <- flow_out(3:4)
+    # the tab of the current phase is marked in the tab bar
+    shiny::observe({
+      p <- cur()
+      session$sendCustomMessage("th_now", if (is.null(p)) "" else current_tab(p))
     })
     shiny::observeEvent(input$tabs_go, shiny::updateTabsetPanel(session, "tabs", selected = input$tabs_go))
 
@@ -631,6 +671,20 @@ app_server <- function(poll_ms) {
           if (is.na(r$md)) "\uff08\u8f49\u6587\u5b57\u7248\u5931\u6557\uff0cClaude \u6703\u76f4\u63a5\u8b80 Word\uff09" else paste0("\uff0c\u6587\u5b57\u7248\uff1a", r$md))),
         htmltools::tags$button(type = "button", class = "btn btn-sm btn-primary th-step-btn",
           `data-prompt` = merge_prompt(r), title = merge_prompt(r), "\u8acb Claude \u4f75\u56de\u7a3f\u5b50"))
+    })
+
+    output$start_summary <- shiny::renderUI({
+      p <- ok_cur()
+      md <- start_summary(p)
+      if (!nzchar(md)) return(NULL)
+      htmltools::div(class = "th-md", safe_markdown(md))
+    })
+
+    output$tests_raw <- shiny::renderUI({
+      p <- ok_cur()
+      f <- file.path(p$path, "tests.md")
+      if (!file.exists(f)) return(htmltools::p(class = "kit-hint", "\u9084\u6c92\u6709 tests.md\u3002"))
+      htmltools::pre(class = "th-raw", paste(read_lines_utf8(f), collapse = "\n"))
     })
 
     output$plan_raw <- shiny::renderUI({
