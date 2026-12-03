@@ -1,28 +1,67 @@
 # The chat tab's page and server part. The work is in chat.R.
 
+# The chat is a side panel, open on every page, so Claude can work while
+# the tree, the log and the paper stay in view. A round button opens it;
+# the panel remembers in this browser whether it was open and how wide.
 chat_ui <- function() {
   htmltools::tagList(
     htmltools::tags$script(htmltools::HTML(chat_js)),
-    shiny::uiOutput("chat_head"),
-    shiny::uiOutput("chat_history"),
-    shiny::uiOutput("chat_live"),
-    htmltools::div(class = "th-chat-input",
-      htmltools::tags$textarea(id = "chat_text", rows = "4", class = "form-control",
-        placeholder = "\u8ddf Claude \u8aaa\u2026\uff08Ctrl \u6216 \u2318 + Enter \u9001\u51fa\uff09"),
-      htmltools::div(class = "th-chat-buttons mt-2",
-        htmltools::tags$button(type = "button", id = "chat_send_btn",
-                               class = "btn btn-sm btn-primary", "\u9001\u51fa"),
-        kitDesign::kit_button("chat_stop", "\u505c\u6b62"),
-        kitDesign::kit_button("chat_new", "\u958b\u65b0\u5c0d\u8a71"),
-        shiny::uiOutput("chat_cost", inline = TRUE))),
-    kitDesign::kit_details_row(
-      kitDesign::kit_detail("\u5c0d\u8a71\u8a2d\u5b9a", shiny::uiOutput("chat_settings"))))
+    htmltools::tags$button(type = "button", id = "chat_fab", class = "th-chat-fab",
+      onclick = "thChatToggle(true)", `aria-controls` = "th-chat-panel",
+      "\U0001F4AC \u548c Claude \u5c0d\u8a71", shiny::uiOutput("chat_fab_state", inline = TRUE)),
+    htmltools::div(id = "th-chat-panel", class = "th-chat-panel", role = "complementary",
+      `aria-label` = "\u548c Claude \u5c0d\u8a71",
+      htmltools::div(class = "th-chat-top",
+        htmltools::strong("\u548c Claude \u5c0d\u8a71"),
+        shiny::uiOutput("chat_project", inline = TRUE, class = "th-chat-proj"),
+        htmltools::tags$button(type = "button", class = "btn btn-sm th-chat-iconbtn",
+          onclick = "thChatWide()", title = "\u52a0\u5bec\u6216\u7e2e\u7a84", "\u2194"),
+        htmltools::tags$button(type = "button", class = "btn btn-sm th-chat-iconbtn",
+          onclick = "thChatToggle(false)", title = "\u6536\u8d77\u4f86", `aria-label` = "\u6536\u8d77\u4f86", "\u2715")),
+      htmltools::div(id = "th-chat-scroll", class = "th-chat-scroll",
+        shiny::uiOutput("chat_head"),
+        shiny::uiOutput("chat_history"),
+        shiny::uiOutput("chat_live")),
+      htmltools::div(class = "th-chat-input",
+        htmltools::tags$textarea(id = "chat_text", rows = "3", class = "form-control",
+          placeholder = "\u8ddf Claude \u8aaa\u2026\uff08Ctrl \u6216 \u2318 + Enter \u9001\u51fa\uff09"),
+        htmltools::div(class = "th-chat-buttons mt-2",
+          htmltools::tags$button(type = "button", id = "chat_send_btn",
+                                 class = "btn btn-sm btn-primary", "\u9001\u51fa"),
+          kitDesign::kit_button("chat_stop", "\u505c\u6b62"),
+          kitDesign::kit_button("chat_new", "\u958b\u65b0\u5c0d\u8a71"),
+          shiny::uiOutput("chat_cost", inline = TRUE)))))
 }
 
 # The message goes to the server with the click, so a value still being typed
 # is never lost.
 chat_js <- "
 (function(){
+  function store(k, v){ try { localStorage.setItem(k, v); } catch (e) {} }
+  function load(k){ try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function relayout(){ setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 60); }
+  window.thChatToggle = function(open){
+    var b = document.body;
+    if (open === undefined) open = !b.classList.contains('th-chat-open');
+    b.classList.toggle('th-chat-open', !!open);
+    store('thChatOpen', open ? '1' : '0');
+    if (window.Shiny && Shiny.setInputValue) Shiny.setInputValue('chat_open', !!open);
+    if (open) setTimeout(function(){ var t = document.getElementById('chat_text'); if (t) t.focus(); toEnd(); }, 120);
+    else { var f = document.getElementById('chat_fab'); if (f) f.focus(); }
+    relayout();
+  };
+  window.thChatWide = function(){
+    var w = !document.body.classList.contains('th-chat-wide');
+    document.body.classList.toggle('th-chat-wide', w);
+    store('thChatWide', w ? '1' : '0');
+    relayout();
+  };
+  function toEnd(){ var s = document.getElementById('th-chat-scroll'); if (s) s.scrollTop = s.scrollHeight; }
+  $(document).on('shiny:connected', function(){
+    document.body.classList.toggle('th-chat-wide', load('thChatWide') === '1');
+    thChatToggle(load('thChatOpen') === '1');
+  });
+  Shiny.addCustomMessageHandler('chat_open', function(x){ thChatToggle(!!x); });
   function send(){
     var t = document.getElementById('chat_text');
     if (!t || !t.value.trim()) return;
@@ -36,10 +75,12 @@ chat_js <- "
     var t = document.getElementById('chat_text'); if (t) t.value = '';
   });
   // keep the newest part in view while Claude writes, unless the user scrolled up
+  var nearEnd = true;
   $(document).on('shiny:value', function(e){
     if (e.name !== 'chat_live' && e.name !== 'chat_history') return;
-    var nearEnd = window.innerHeight + window.scrollY > document.body.scrollHeight - 300;
-    if (nearEnd) setTimeout(function(){ window.scrollTo(0, document.body.scrollHeight); }, 50);
+    var s = document.getElementById('th-chat-scroll'); if (!s) return;
+    nearEnd = s.scrollTop + s.clientHeight > s.scrollHeight - 300;
+    if (nearEnd) setTimeout(toEnd, 50);
   });
 })();
 "
@@ -57,7 +98,7 @@ chat_server <- function(input, output, session, cur) {
   # what is going on: checked every second while Claude works, and every
   # five seconds otherwise (a turn may start in another browser tab)
   state <- shiny::reactive({
-    shiny::req(input$tabs == "chat")
+    shiny::req(isTRUE(input$chat_open))
     bump()
     p <- cur()
     dir <- chat_dir(p$path)
@@ -87,19 +128,44 @@ chat_server <- function(input, output, session, cur) {
     claude <- find_claude(c)
     htmltools::div(class = "th-chat-head",
       if (!nzchar(claude)) kitDesign::kit_callout(warn = TRUE,
-        "\u627e\u4e0d\u5230 claude \u7a0b\u5f0f\u3002\u5728\u4e0b\u9762\u300c\u5c0d\u8a71\u8a2d\u5b9a\u300d\u586b\u5b83\u7684\u8def\u5f91\u3002"),
-      htmltools::div(htmltools::tags$b("Claude \u53ef\u4ee5\uff1a"),
-        "\u8b80\u548c\u6539\u9019\u500b\u8cc7\u6599\u593e\u88e1\u7684\u6a94\u3001\u7528 skill\u3001\u5728\u8cc7\u6599\u593e\u88e1\u8dd1\u53ea\u8b80\u7684\u6307\u4ee4\uff08ls\u3001find\u3001cat\uff09",
-        if (c$web) "\u3001\u4e0a\u7db2\u641c\u5c0b", "\u3002"),
-      htmltools::div(htmltools::tags$b("\u8981\u4f60\u5141\u8a31\uff1a"),
-        "\u57f7\u884c\u6307\u4ee4", if (!c$web) "\u3001\u4e0a\u7db2",
-        "\u3002\u88ab\u64cb\u4e0b\u6642\u6703\u5217\u51fa\u4f86\uff0c\u53ef\u4ee5\u300c\u5141\u8a31\u4e00\u6b21\u518d\u8a66\u300d\u3002"),
-      htmltools::div(htmltools::tags$b("\u4e0d\u80fd\uff1a"),
-        "\u78b0\u9019\u500b\u8cc7\u6599\u593e\u4ee5\u5916\u7684\u6a94\u3001\u7528\u9023\u63a5\u5668\uff08Gmail\u3001\u884c\u4e8b\u66c6\u3001Notion \u90fd\u95dc\u6389\uff09\u3002"),
-      if (!nzchar(c$mentor_plugin)) htmltools::div(class = "th-firstprob",
-        "\u9084\u6c92\u6307\u5b9a mentor \u5916\u639b\u7684\u8cc7\u6599\u593e\uff1a\u6703\u7528 ", htmltools::code(c$skills_dir),
-        " \u88e1\u7684 skill\u3002"))
+        "\u627e\u4e0d\u5230 claude \u7a0b\u5f0f\u3002\u6253\u958b\u4e0b\u9762\u300cClaude \u80fd\u505a\u4ec0\u9ebc\u3001\u5c0d\u8a71\u8a2d\u5b9a\u300d\uff0c\u586b\u5b83\u7684\u8def\u5f91\u3002"),
+      htmltools::tags$details(class = "th-chat-perm",
+        htmltools::tags$summary("Claude \u80fd\u505a\u4ec0\u9ebc\u3001\u5c0d\u8a71\u8a2d\u5b9a"),
+        htmltools::div(htmltools::tags$b("Claude \u53ef\u4ee5\uff1a"),
+          "\u8b80\u548c\u6539\u9019\u500b\u8cc7\u6599\u593e\u88e1\u7684\u6a94\u3001\u7528 skill\u3001\u5728\u8cc7\u6599\u593e\u88e1\u8dd1\u53ea\u8b80\u7684\u6307\u4ee4\uff08ls\u3001find\u3001cat\uff09",
+          if (c$web) "\u3001\u4e0a\u7db2\u641c\u5c0b", "\u3002"),
+        htmltools::div(htmltools::tags$b("\u8981\u4f60\u5141\u8a31\uff1a"),
+          "\u57f7\u884c\u6307\u4ee4", if (!c$web) "\u3001\u4e0a\u7db2",
+          "\u3002\u88ab\u64cb\u4e0b\u6642\u6703\u5217\u51fa\u4f86\uff0c\u53ef\u4ee5\u300c\u5141\u8a31\u4e00\u6b21\u518d\u8a66\u300d\u3002"),
+        htmltools::div(htmltools::tags$b("\u4e0d\u80fd\uff1a"),
+          "\u78b0\u9019\u500b\u8cc7\u6599\u593e\u4ee5\u5916\u7684\u6a94\u3001\u7528\u9023\u63a5\u5668\uff08Gmail\u3001\u884c\u4e8b\u66c6\u3001Notion \u90fd\u95dc\u6389\uff09\u3002"),
+        if (!nzchar(c$mentor_plugin)) htmltools::div(class = "th-firstprob",
+          "\u9084\u6c92\u6307\u5b9a mentor \u5916\u639b\u7684\u8cc7\u6599\u593e\uff1a\u6703\u7528 ", htmltools::code(c$skills_dir),
+          " \u88e1\u7684 skill\u3002"),
+        htmltools::hr(),
+        shiny::uiOutput("chat_settings")))
   })
+
+  # which project the panel talks about
+  output$chat_project <- shiny::renderUI({
+    p <- cur()
+    htmltools::span(title = p$path, "\u00b7 ", p$name,
+      if (identical(input$tabs, "home")) htmltools::span(class = "kit-hint", "\uff08\u9ede\u5361\u7247\u63db\u5c08\u6848\uff09"))
+  })
+
+  # the round button says when Claude is working or has answered
+  answered <- shiny::reactiveVal(FALSE)
+  was_running <- shiny::reactiveVal(FALSE)
+  output$chat_fab_state <- shiny::renderUI({
+    p <- cur()
+    run <- chat_running(chat_dir(p$path))
+    shiny::invalidateLater(if (run) 1500 else 4000)
+    if (shiny::isolate(was_running()) && !run && !isTRUE(shiny::isolate(input$chat_open))) answered(TRUE)
+    was_running(run)
+    if (run) htmltools::span(class = "th-fab-busy", " \u00b7 \u505a\u4e2d\u2026")
+    else if (answered()) htmltools::span(class = "th-fab-done", " \u00b7 \u505a\u5b8c\u4e86")
+  })
+  shiny::observeEvent(input$chat_open, if (isTRUE(input$chat_open)) answered(FALSE))
 
   output$chat_cost <- shiny::renderUI({
     s <- state(); st <- s$chat
@@ -223,6 +289,10 @@ chat_server <- function(input, output, session, cur) {
     cfg_version(cfg_version() + 1)
     notify("\u5df2\u5132\u5b58\u3002\u4e0b\u4e00\u53e5\u958b\u59cb\u7528\u65b0\u7684\u8a2d\u5b9a\u3002")
   })
+
+  # the panel is hidden until opened; its parts must still render
+  for (o in c("chat_head", "chat_history", "chat_live", "chat_project", "chat_cost", "chat_settings"))
+    shiny::outputOptions(output, o, suspendWhenHidden = FALSE)
 }
 
 # Did a turn of this chat end in the last quiet_secs seconds? Then the

@@ -21,11 +21,24 @@ remotes::install_github("<account>/treehouse")
 
 **It only reads.** The mentor skills, run in Claude Code, are the only
 writers of a project's files, whether Claude runs in a terminal or in
-treehouse's chat tab. treehouse refreshes when those files change.
+treehouse's chat panel. treehouse refreshes when those files change.
 
 ## One project, one folder
 
-A project is the folder Claude Code works in. Bind it once:
+A project is the folder Claude Code works in. In the app, choose it by
+clicking: every box that takes a folder has a **選資料夾…** button that opens
+a folder list (home, Documents, Dropbox, the folders that already hold
+projects, and the drives on Windows). Folders with a `plan.md` are marked as
+mentor projects, and folders already bound are marked too. A path can also
+be pasted. Each card shows its folder's full path with a copy button, and
+its **⋯** menu opens the folder, renames the project, points it at a moved
+folder, or removes it from the list. Removing never touches the folder.
+
+On macOS the folder list leaves out Desktop and Downloads: reading them
+makes the system ask for permission, and the app would wait for the
+answer. Paste such a path instead.
+
+Or bind it in R:
 
 ```r
 treehouse::add_project("/path/to/paper-folder", "short name")
@@ -76,8 +89,15 @@ page loads nothing from the internet.
 
 ## Talking to Claude from treehouse
 
-The tab **和 Claude 對話** sends a message to Claude Code (`claude -p`) in the
-project folder, on your own Claude subscription. The answer streams in, and
+The **和 Claude 對話** panel sends a message to Claude Code (`claude -p`) in
+the project folder, on your own Claude subscription. It is a side panel, not
+a tab: the round button at the bottom right opens it on any page, so the
+tree, the log or the paper stay in view while Claude works. On a wide
+screen the page makes room for it; on a narrow one it covers the page. ↔
+makes it wider, ✕ closes it, and the browser remembers both. It talks
+about the project chosen at the top (on the home page, click a card to
+change it). While it is closed, the round button says when Claude is
+working and when it has finished. The answer streams in, and
 each turn ends with what it changed: the files (with a diff), new log lines,
 leaf states that moved, and what it cost.
 

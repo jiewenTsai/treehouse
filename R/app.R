@@ -93,7 +93,7 @@ load_all_projects <- function() {
   ps
 }
 
-project_tabs <- c(tree = "\u5047\u8a2d\u6a39", chat = "\u548c Claude \u5c0d\u8a71",
+project_tabs <- c(tree = "\u5047\u8a2d\u6a39",
                   log = "\u7d00\u9304", report = "\u5831\u544a\u8207\u5716",
                   paper = "\u7a3f\u5b50", export = "\u6253\u5305\u532f\u51fa",
                   plan = "plan.md")
@@ -111,6 +111,7 @@ app_ui <- function(request) {
     htmltools::tags$style(htmltools::HTML(app_css)),
     htmltools::tags$style(htmltools::HTML(theme_css())),
     htmltools::tags$script(htmltools::HTML(reconnect_js)),
+    htmltools::tags$script(htmltools::HTML(folder_js)),
     kitDesign::kit_navgroups(list(
       kitDesign::kit_navgroup("\u7e3d\u89bd", c(home = "\u6240\u6709\u5c08\u6848")),
       kitDesign::kit_navgroup("\u9019\u500b\u5c08\u6848", project_tabs)
@@ -136,7 +137,6 @@ app_ui <- function(request) {
         htmltools::div(class = "th-tree",
           visNetwork::visNetworkOutput("tree", height = "520px")),
         shiny::uiOutput("leaf_detail")),
-      shiny::tabPanel("\u548c Claude \u5c0d\u8a71", value = "chat", chat_ui()),
       shiny::tabPanel("\u7d00\u9304", value = "log",
         htmltools::h4("\u7d00\u9304\uff08log.md\uff09"),
         htmltools::p(class = "kit-hint", "\u65b0\u7684\u5728\u4e0a\u9762\u3002\u53ef\u4ee5\u641c\u5c0b\u3002"),
@@ -145,7 +145,9 @@ app_ui <- function(request) {
       shiny::tabPanel("\u7a3f\u5b50", value = "paper", shiny::uiOutput("paper")),
       shiny::tabPanel("\u6253\u5305\u532f\u51fa", value = "export", export_ui()),
       shiny::tabPanel("plan.md", value = "plan", shiny::uiOutput("plan_raw"))
-    )
+    ),
+    # Claude stays at the side of every page
+    chat_ui()
   )
 }
 
@@ -159,8 +161,8 @@ home_ui <- function() {
         htmltools::p(class = "kit-hint",
           "\u4e00\u500b\u5c08\u6848\u5c0d\u61c9\u4e00\u500b\u8cc7\u6599\u593e\uff0c\u5c31\u662f Claude Code \u5de5\u4f5c\u7684\u90a3\u500b\u8cc7\u6599\u593e\u3002",
           "treehouse \u53ea\u8b80\uff0c\u4e0d\u6703\u5728\u8cc7\u6599\u593e\u88e1\u52a0\u4efb\u4f55\u6771\u897f\u3002"),
-        shiny::textInput("new_path", "\u8cc7\u6599\u593e\u8def\u5f91", width = "100%",
-                         placeholder = "/path/to/paper-folder"),
+        path_input("new_path", "\u8cc7\u6599\u593e\u8def\u5f91", "/path/to/paper-folder",
+                   "\u9078\u8981\u7d81\u5b9a\u7684\u5c08\u6848\u8cc7\u6599\u593e"),
         shiny::textInput("new_name", "\u986f\u793a\u540d\u7a31\uff08\u53ef\u4e0d\u586b\uff09", width = "320px"),
         kitDesign::kit_button("add", "\u7d81\u5b9a\u9019\u500b\u8cc7\u6599\u593e")
       ),
@@ -169,8 +171,8 @@ home_ui <- function() {
         htmltools::p(class = "kit-hint",
           "\u5728\u4e0a\u5c64\u8cc7\u6599\u593e\u88e1\u5efa\u4e00\u500b\u7a7a\u7684\u65b0\u8cc7\u6599\u593e\uff0c\u4e26\u7d81\u5b9a\u5b83\u3002",
           "\u63a5\u8457\u5728\u9019\u500b\u8cc7\u6599\u593e\u958b Claude Code\uff0c\u7528 mentor \u958b\u59cb\uff1aplan.md \u7b49\u6a94\u6848\u7531 Claude \u5beb\u3002"),
-        shiny::textInput("create_parent", "\u4e0a\u5c64\u8cc7\u6599\u593e", width = "100%",
-                         placeholder = "~/papers"),
+        path_input("create_parent", "\u4e0a\u5c64\u8cc7\u6599\u593e", "~/papers",
+                   "\u65b0\u5c08\u6848\u8981\u653e\u5728\u54ea\u500b\u8cc7\u6599\u593e\u88e1"),
         shiny::textInput("create_name", "\u65b0\u8cc7\u6599\u593e\u540d\u7a31", width = "320px"),
         kitDesign::kit_button("create", "\u5efa\u7acb\u4e26\u7d81\u5b9a")
       )
@@ -186,8 +188,8 @@ manage_ui <- function() {
         "\u9019\u88e1\u7684\u52d5\u4f5c\u53ea\u6539 treehouse \u7684\u5c08\u6848\u6e05\u55ae\uff0c\u4e0d\u6703\u52d5\u8cc7\u6599\u593e\u88e1\u7684\u6a94\u6848\u3002"),
       shiny::textInput("rename_to", "\u65b0\u540d\u7a31", width = "320px"),
       kitDesign::kit_button("rename", "\u6539\u540d"),
-      shiny::textInput("relocate_to", "\u8cc7\u6599\u593e\u642c\u5230\u54ea\u88e1\u4e86", width = "100%",
-                       placeholder = "/new/path/to/paper-folder"),
+      path_input("relocate_to", "\u8cc7\u6599\u593e\u642c\u5230\u54ea\u88e1\u4e86", "/new/path/to/paper-folder",
+                 "\u9019\u500b\u5c08\u6848\u7684\u8cc7\u6599\u593e\u642c\u5230\u54ea\u88e1\u4e86"),
       kitDesign::kit_button("relocate", "\u6307\u5b9a\u65b0\u4f4d\u7f6e"),
       htmltools::hr(),
       kitDesign::kit_button("unbind", "\u5f9e treehouse \u79fb\u9664", kind = "danger")
@@ -242,6 +244,11 @@ app_server <- function(poll_ms) {
       q <- shiny::parseQueryString(shiny::isolate(session$clientData$url_search))
       if (!is.null(q$t) && q$t %in% c("home", names(project_tabs)))
         shiny::updateTabsetPanel(session, "tabs", selected = q$t)
+      # the chat used to be a tab; an old address opens the side panel
+      if (identical(q$t, "chat")) {
+        shiny::updateTabsetPanel(session, "tabs", selected = "tree")
+        session$sendCustomMessage("chat_open", TRUE)
+      }
       if (!is.null(q$p)) start_proj(q$p)
     }) |> shiny::bindEvent(TRUE, once = TRUE)
     start_proj <- shiny::reactiveVal(NULL)
@@ -303,6 +310,9 @@ app_server <- function(poll_ms) {
           changes_since(ps[[nm]], seen[[nm]]))))
     })
 
+    open_picker <- folder_server(input, output, session,
+      function() tryCatch(list_projects()$path, error = function(e) character()))
+
     shiny::observeEvent(input$card_click, {
       shiny::updateSelectInput(session, "proj", selected = input$card_click)
       shiny::updateTabsetPanel(session, "tabs", selected = "tree")
@@ -342,32 +352,81 @@ app_server <- function(poll_ms) {
       tryCatch(open_folder(p$path), error = function(e) notify(conditionMessage(e), "error"))
     })
 
-    shiny::observeEvent(input$rename, {
-      old <- input$proj
-      new <- trimws(input$rename_to)
+    do_rename <- function(old, new) {
+      new <- trimws(new %||% "")
       res <- tryCatch({ rename_project(old, new); "ok" },
                       error = function(e) conditionMessage(e))
-      if (!identical(res, "ok")) return(notify(res, "error"))
+      if (!identical(res, "ok")) { notify(res, "error"); return(FALSE) }
       s <- read_seen()
       if (!is.null(s[[old]])) {
         s[[new]] <- s[[old]]; s[[old]] <- NULL
         tryCatch(write_atomic(yaml::as.yaml(s), seen_path()), error = function(e) NULL)
       }
       if (identical(viewing$name, old)) viewing$name <- new
-      start_proj(new)
-      shiny::updateTextInput(session, "rename_to", value = "")
+      was <- identical(input$proj, old)
+      if (was) start_proj(new)
       reg_version(reg_version() + 1)
-      shiny::updateSelectInput(session, "proj", selected = new)
+      if (was) shiny::updateSelectInput(session, "proj", selected = new)
       notify("\u5df2\u6539\u540d\u3002")
+      TRUE
+    }
+    do_relocate <- function(name, path) {
+      res <- tryCatch({ relocate_project(name, trimws(path)); "ok" },
+                      error = function(e) conditionMessage(e))
+      if (!identical(res, "ok")) { notify(res, "error"); return(FALSE) }
+      reg_version(reg_version() + 1)
+      notify(paste0("\u5df2\u6307\u5b9a\u65b0\u4f4d\u7f6e\uff1a", norm_path(path)))
+      TRUE
+    }
+    ask_unbind <- function(nm) {
+      unbind_name(nm)
+      shiny::showModal(shiny::modalDialog(
+        title = "\u5f9e\u6e05\u55ae\u79fb\u9664",
+        paste0("\u8981\u628a\u300c", nm, "\u300d\u5f9e treehouse \u7684\u6e05\u55ae\u79fb\u9664\u55ce\uff1f",
+               "\u8cc7\u6599\u593e\u548c\u88e1\u9762\u7684\u6a94\u6848\u90fd\u4e0d\u6703\u52d5\uff0c\u4e4b\u5f8c\u53ef\u4ee5\u518d\u7d81\u5b9a\u56de\u4f86\u3002"),
+        footer = htmltools::tagList(
+          shiny::modalButton("\u53d6\u6d88"),
+          kitDesign::kit_button("unbind_ok", "\u79fb\u9664", kind = "danger"))))
+    }
+
+    shiny::observeEvent(input$rename, {
+      if (do_rename(input$proj, input$rename_to))
+        shiny::updateTextInput(session, "rename_to", value = "")
+    })
+
+    # the menu on a project card
+    card_target <- shiny::reactiveVal(NULL)
+    shiny::observeEvent(input$card_act, {
+      nm <- input$card_act$name; act <- input$card_act$act
+      ps <- shiny::isolate(all_projects())
+      if (!nm %in% names(ps)) return()
+      card_target(nm)
+      if (identical(act, "rename")) {
+        shiny::showModal(shiny::modalDialog(
+          title = paste0("\u6539\u540d\uff1a", nm), easyClose = TRUE,
+          shiny::textInput("card_rename_to", "\u65b0\u540d\u7a31", nm, width = "100%"),
+          htmltools::p(class = "kit-hint", "\u53ea\u6539 treehouse \u88e1\u7684\u540d\u7a31\uff0c\u8cc7\u6599\u593e\u4e0d\u6703\u6539\u540d\u3002"),
+          footer = htmltools::tagList(shiny::modalButton("\u53d6\u6d88"),
+            kitDesign::kit_button("card_rename_ok", "\u6539\u540d", kind = "primary"))))
+      } else if (identical(act, "relocate")) {
+        open_picker(dirname(ps[[nm]]$path), paste0("\u300c", nm, "\u300d\u7684\u8cc7\u6599\u593e\u642c\u5230\u54ea\u88e1\u4e86"),
+                    function(path) do_relocate(nm, path))
+      } else if (identical(act, "open")) {
+        p <- ps[[nm]]
+        if (!dir.exists(p$path)) return(notify("\u627e\u4e0d\u5230\u9019\u500b\u8cc7\u6599\u593e\u3002", "error"))
+        tryCatch(open_folder(p$path), error = function(e) notify(conditionMessage(e), "error"))
+      } else if (identical(act, "remove")) {
+        ask_unbind(nm)
+      }
+    })
+    shiny::observeEvent(input$card_rename_ok, {
+      nm <- card_target(); shiny::req(nm)
+      if (do_rename(nm, input$card_rename_to)) shiny::removeModal()
     })
 
     shiny::observeEvent(input$relocate, {
-      res <- tryCatch({ relocate_project(input$proj, trimws(input$relocate_to)); "ok" },
-                      error = function(e) conditionMessage(e))
-      if (!identical(res, "ok")) return(notify(res, "error"))
-      shiny::updateTextInput(session, "relocate_to", value = "")
-      reg_version(reg_version() + 1)
-      notify("\u5df2\u6307\u5b9a\u65b0\u4f4d\u7f6e\u3002")
+      if (do_relocate(input$proj, input$relocate_to))
+        shiny::updateTextInput(session, "relocate_to", value = "")
     })
 
     cur <- shiny::reactive({
@@ -381,24 +440,17 @@ app_server <- function(poll_ms) {
 
     output$scope_line <- shiny::renderUI({
       p <- cur()
-      if (p$state != "ok") return(htmltools::span(class = "kit-scopebar-todo", project_state_text(p)))
+      if (p$state != "ok") return(htmltools::span(class = "kit-scopebar-todo", project_state_text(p), " ",
+        htmltools::tags$code(class = "th-folder", p$path), copy_button(p$path)))
       ph <- p$plan$phase
       htmltools::span("\u76ee\u524d\uff1a", htmltools::strong(p$title %||% p$name), " \u00b7 ",
                       phase_label(ph$number),
                       if (!is.na(ph$day)) sprintf(" \u00b7 \u7b2c %d \u5929", ph$day),
-                      " \u00b7 ", htmltools::span(title = p$path, class = "th-folder", basename(p$path)),
+                      " \u00b7 ", htmltools::tags$code(class = "th-folder", p$path), copy_button(p$path),
                       if (isTRUE(p$busy)) htmltools::span(class = "th-busy", " \u00b7 Claude \u6b63\u5728\u5beb\u2026"))
     })
 
-    shiny::observeEvent(input$unbind, {
-      unbind_name(input$proj)
-      shiny::showModal(shiny::modalDialog(
-        title = "\u5f9e treehouse \u79fb\u9664",
-        paste0("\u8981\u628a\u300c", input$proj, "\u300d\u5f9e treehouse \u79fb\u9664\u55ce\uff1f\u8cc7\u6599\u593e\u548c\u88e1\u9762\u7684\u6a94\u6848\u90fd\u4e0d\u6703\u52d5\u3002"),
-        footer = htmltools::tagList(
-          shiny::modalButton("\u53d6\u6d88"),
-          kitDesign::kit_button("unbind_ok", "\u79fb\u9664", kind = "danger"))))
-    })
+    shiny::observeEvent(input$unbind, ask_unbind(input$proj))
     shiny::observeEvent(input$unbind_ok, {
       nm <- unbind_name()
       shiny::removeModal()
@@ -406,6 +458,7 @@ app_server <- function(poll_ms) {
       if (!identical(res, "ok")) return(notify(res, "error"))
       if (identical(viewing$name, nm)) viewing$name <- NULL
       reg_version(reg_version() + 1)
+      notify(paste0("\u5df2\u5f9e\u6e05\u55ae\u79fb\u9664\u300c", nm, "\u300d\u3002\u8cc7\u6599\u593e\u9084\u5728\u3002"))
       shiny::updateTabsetPanel(session, "tabs", selected = "home")
     })
 
@@ -535,7 +588,7 @@ app_server <- function(poll_ms) {
 
 project_state_text <- function(p) {
   switch(p$state,
-    missing = "\u8cc7\u6599\u593e\u4e0d\u898b\u4e86\uff1a\u53ef\u80fd\u642c\u8d70\u4e86\uff0c\u6216\u5916\u63a5\u786c\u789f\u3001\u96f2\u7aef\u786c\u789f\u9084\u6c92\u9023\u4e0a\u3002\u642c\u8d70\u7684\u8a71\uff0c\u5728\u300c\u7ba1\u7406\u9019\u500b\u5c08\u6848\u300d\u6307\u5b9a\u65b0\u4f4d\u7f6e\u3002",
+    missing = "\u8cc7\u6599\u593e\u4e0d\u898b\u4e86\uff1a\u53ef\u80fd\u642c\u8d70\u4e86\uff0c\u6216\u5916\u63a5\u786c\u789f\u3001\u96f2\u7aef\u786c\u789f\u9084\u6c92\u9023\u4e0a\u3002\u642c\u8d70\u7684\u8a71\uff0c\u5728\u9996\u9801\u5361\u7247\u53f3\u4e0a\u89d2\u7684\u300c\u22ef\u300d\u9078\u300c\u6307\u5b9a\u65b0\u4f4d\u7f6e\u300d\u3002",
     `not started` = "\u9084\u6c92\u958b\u59cb\uff1a\u8cc7\u6599\u593e\u88e1\u6c92\u6709 plan.md\u3002\u5728\u9019\u500b\u8cc7\u6599\u593e\u958b Claude Code\uff0c\u7528 mentor \u958b\u59cb\u3002",
     error = paste("\u8b80\u4e0d\u4e86\uff1a", p$error %||% ""),
     "")
@@ -548,17 +601,19 @@ project_card <- function(p, nm, changes = NULL) {
                 onkeydown = paste0("if(event.key==='Enter'||event.key===' '){event.preventDefault();", onclick, "}"))
   if (p$state != "ok") {
     return(do.call(htmltools::div, c(attrs, list(
-      htmltools::h5(nm), htmltools::div(class = "th-sub", p$path),
+      card_menu(nm), htmltools::h5(nm), path_line(p$path),
       htmltools::div(class = "th-warn", project_state_text(p))))))
   }
   dec <- p$plan$decision$exit
   probs <- project_problems(p)
   do.call(htmltools::div, c(attrs, list(
+    card_menu(nm),
     htmltools::h5(nm,
       if (isTRUE(p$busy)) htmltools::span(class = "th-new", "Claude \u6b63\u5728\u5beb\u2026")
       else if (!is.null(changes)) htmltools::span(class = "th-new",
         if (changes$new_log) sprintf("\u65b0\u7d00\u9304 %d", changes$new_log) else "\u6709\u66f4\u65b0")),
     htmltools::div(class = "th-sub", p$title %||% ""),
+    path_line(p$path),
     htmltools::span(class = "th-phase", phase_label(p$plan$phase$number)),
     if (!is.na(dec)) htmltools::span(class = "th-phase", paste("\u6c7a\u7b56", dec)),
     countdown_bar(countdown_status(p)),
@@ -569,6 +624,22 @@ project_card <- function(p, nm, changes = NULL) {
       htmltools::div(class = "th-warn", htmltools::strong(sprintf("\u8981\u6ce8\u610f %d \u4ef6", length(probs))),
         htmltools::div(class = "th-firstprob", probs[1]))
   )))
+}
+
+# The menu in a card's corner: rename, open, relocate, remove from the list
+card_menu <- function(nm) {
+  item <- function(act, label, cls = NULL) htmltools::tags$button(type = "button",
+    class = paste(c("th-cardmenu-item", cls), collapse = " "),
+    onclick = sprintf("event.stopPropagation(); this.closest('details').open = false; thCardAct(%s, '%s');",
+                      js_quote(nm), act), label)
+  htmltools::tags$details(class = "th-cardmenu",
+    onclick = "event.stopPropagation();", onkeydown = "event.stopPropagation();",
+    htmltools::tags$summary(title = "\u66f4\u591a", `aria-label` = "\u66f4\u591a\u52d5\u4f5c", "\u22ef"),
+    htmltools::div(class = "th-cardmenu-list",
+      item("open", "\u958b\u555f\u8cc7\u6599\u593e"),
+      item("rename", "\u6539\u540d"),
+      item("relocate", "\u6307\u5b9a\u65b0\u4f4d\u7f6e\u2026"),
+      item("remove", "\u5f9e\u6e05\u55ae\u79fb\u9664", "th-danger")))
 }
 
 js_quote <- function(x) {
