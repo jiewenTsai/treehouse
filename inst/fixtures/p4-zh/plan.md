@@ -3,6 +3,7 @@ Fixture: fictional project for treehouse tests. No real data, papers or people.
 Author: Fixture Author, quantitative methods, doctoral student      Target readers: applied researchers who build short ordinal scales
 Working title: Parallel analysis with four-point items and small samples: Pearson or polychoric?
 Target journal: Fictional Methods Letters (research letter)
+Manuscript language: zh-TW
 Status: active
 Answer: With four skewed categories, polychoric parallel analysis keeps the right number of factors more often than Pearson parallel analysis at n = 100; by n = 300 the two agree. (verdict: found at n = 100, no difference at n = 300; REREAD 2026-12-01)
 Phase: 2 form   since 2026-12-02   day 2 of 1 (extended to 2026-12-03, DECISION 2026-12-03)

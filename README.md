@@ -1,12 +1,13 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.9.0, for the
-file format of mentor 8.1 (WITHDRAW lines from 8.1.2, the adversarial report from 8.2).
+mentor skills in Claude Code. Version 0.10.0, for the
+file format of mentor 8.1 (WITHDRAW lines from 8.1.2, the adversarial report from 8.2,
+the manuscript language from 8.3.2).
 
 treehouse shows every project on one page: its phase, the 21-day countdown
 of phase 1, the decision point, the five gates and the one next action.
-Each project page draws the hypothesis tree with each leaf's state, lists
+Each project page opens with the three phases as steps, then draws the hypothesis tree with each leaf's state, lists
 the log, traces every figure to its data and script, and shows the cold-read
 and gate reports.
 
@@ -59,7 +60,7 @@ removes it from the list. treehouse never deletes a file.
 
 | File | Used for |
 |---|---|
-| `plan.md` | phase and start date, decision point, gate table, the tree (sub-claims, leaves, kill leaf, objects) |
+| `plan.md` | phase and start date, decision point, gate table, the tree (sub-claims, leaves, kill leaf, objects), the manuscript language |
 | `status.yaml` | each leaf's state, the next action (written by mentor 8.1+) |
 | `log.md` | the log, and the lines that name each leaf; lines taken back by a WITHDRAW line are greyed out |
 | `figures/`, `report/figdata/` | figure tracing: data + script for a data figure, an editable source for a diagram |
@@ -67,6 +68,26 @@ removes it from the list. treehouse never deletes a file.
 
 plan.md wins when it and status.yaml disagree; the app lists each
 disagreement on the project page.
+
+## The three phases
+
+Each project page starts with mentor's three phases, side by side, each a
+list of steps:
+
+| Phase | Steps |
+|---|---|
+| 1 Explore (up to 21 days) | plan (parent, diff, tree, thresholds); Gate 1; kill leaf and decision point; the other leaves, report and figures, Gate 2; pyramid, Gate 3 (frozen) |
+| 2 Form (1 day) | manuscript language; dots and skeleton read; paragraphs; adversarial pass; cold read and Gate 4; assemble Word |
+| 3 Refine (about a week) | you edit, Claude polishes; Gate 5 and submit |
+
+The tree comes before the figures: a figure is the result of a leaf.
+
+A step is ticked when the files show it is done (a gate passed in
+plan.md, a file in `paper/`). The first step not done is marked ▶ and its
+**執行** button is highlighted. Every step of the current phase has a button.
+It opens the chat panel and sends that step's request to Claude, who runs
+mentor. A step already done has **再做一次**. "Assemble Word" goes to the
+export tab instead, because treehouse makes the Word file itself.
 
 ## Running for weeks
 
@@ -100,6 +121,11 @@ change it). While it is closed, the round button says when Claude is
 working and when it has finished. Under its title the panel shows the
 model, the effort level and how much of the context window the
 conversation fills, with a bar that turns yellow at half and red at 80%.
+Below it is the subscription's weekly use (and the five-hour use, when
+Claude Code reports it), with its reset time. The figure comes from the last
+turn of any project and is updated with every turn. A conversation that
+fills its context is compacted automatically (`--autocompact auto`), and the
+turn says so.
 The answer streams in, and
 each turn ends with what it changed: the files (with a diff), new log lines,
 leaf states that moved, and what it cost.
@@ -190,7 +216,10 @@ The choice starts from `main.qmd`: the apaquarto option
 `floatsintext: true` means in the text. The tab has a switch for each
 download, and it does not change `main.qmd`.
 
-The format follows `main.qmd` (`word_format()`):
+The format follows `main.qmd` (`word_format()`). The tab also shows the
+language that plan.md's `Manuscript language:` line names (set in phase 1
+with the target journal), and warns when `main.qmd`'s `lang` does not
+match it:
 
 | `main.qmd` | Format |
 |---|---|
@@ -245,7 +274,6 @@ people.
 
 ## Not yet
 
-- One-click buttons for common requests (status, gates, cold read).
 - A real test on Windows and Ubuntu (the chat uses `claude.cmd` through
   `cmd.exe` on Windows; not yet run there).
 - PDF output.

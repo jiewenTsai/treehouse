@@ -112,6 +112,8 @@ app_ui <- function(request) {
     htmltools::tags$style(htmltools::HTML(theme_css())),
     htmltools::tags$script(htmltools::HTML(reconnect_js)),
     htmltools::tags$script(htmltools::HTML(folder_js)),
+    htmltools::tags$script(htmltools::HTML(flow_js)),
+    htmltools::tags$style(htmltools::HTML(flow_css)),
     kitDesign::kit_navgroups(list(
       kitDesign::kit_navgroup("\u7e3d\u89bd", c(home = "\u6240\u6709\u5c08\u6848")),
       kitDesign::kit_navgroup("\u9019\u500b\u5c08\u6848", project_tabs)
@@ -129,6 +131,7 @@ app_ui <- function(request) {
       id = "tabs", type = "hidden",
       shiny::tabPanel("\u6240\u6709\u5c08\u6848", value = "home", home_ui()),
       shiny::tabPanel("\u5047\u8a2d\u6a39", value = "tree",
+        shiny::uiOutput("flow"),
         shiny::uiOutput("next_step"),
         shiny::uiOutput("changes"),
         shiny::uiOutput("overview"),
@@ -469,6 +472,13 @@ app_server <- function(poll_ms) {
       }
       project_overview(p)
     })
+
+    # the three phases, each step with a button that asks Claude to do it
+    output$flow <- shiny::renderUI({
+      p <- cur(); shiny::req(p$state == "ok")
+      htmltools::tagList(htmltools::h4("\u6d41\u7a0b"), flow_ui(p))
+    })
+    shiny::observeEvent(input$tabs_go, shiny::updateTabsetPanel(session, "tabs", selected = input$tabs_go))
 
     output$next_step <- shiny::renderUI({
       p <- cur(); shiny::req(p$state == "ok")

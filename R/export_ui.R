@@ -79,6 +79,7 @@ export_server <- function(input, output, session, cur) {
                            else if (want_apa) htmltools::span(class = "th-warn", "\u26a0\ufe0f main.qmd \u8981\u7528 apaquarto\uff0c\u4f46\u9019\u500b\u5c08\u6848\u9084\u6c92\u6709\u3002")
                            else "apaquarto\uff1a\u9019\u4efd\u7a3f\u5b50\u7528\u4e0d\u5230"),
         if (has_main) htmltools::tags$li(paste0("\u683c\u5f0f\uff1a", word_format_labels[[fmt]], "\u3002")),
+        lang_check_li(p, fmt),
         if (!has_main) htmltools::tags$li(class = "th-warn", "\u26a0\ufe0f \u9084\u6c92\u6709 paper/main.qmd\uff0c\u5f62\u6210\u671f\u7b2c 3 \u6b65\u624d\u6703\u5efa\u3002")),
       if (!nzchar(v) && nzchar(b) && ok && !identical(fmt, "bep-zh"))
         shiny::actionButton("apa_add", "\u4e0b\u8f09 apaquarto\uff08\u6700\u65b0\u7248\uff09", class = "btn btn-sm"))
@@ -157,4 +158,20 @@ fmt_bytes <- function(x) {
   if (x < 1024) return(paste(x, "B"))
   if (x < 1024^2) return(sprintf("%.0f KB", x / 1024))
   sprintf("%.1f MB", x / 1024^2)
+}
+
+# The language plan.md names against the format main.qmd will give: a
+# Chinese plan with an English main.qmd (or the reverse) is caught here,
+# before the Word file is made
+lang_check_li <- function(p, fmt) {
+  x <- grep("^Manuscript language:", p$plan$raw %||% character(), value = TRUE)[1]
+  planned <- if (is.na(x)) NA_character_ else trimws(sub("^Manuscript language:\\s*", "", x))
+  if (is.na(planned) || !nzchar(planned) || grepl("^\\[", planned))
+    return(htmltools::tags$li(class = "th-warn",
+      "\u26a0\ufe0f plan.md \u9084\u6c92\u5beb\u7a3f\u4ef6\u8a9e\u8a00\uff08Manuscript language\uff09\uff1a\u683c\u5f0f\u53ea\u770b main.qmd \u7684 lang\u3002"))
+  zh_plan <- grepl("^zh", planned, ignore.case = TRUE)
+  if (!nzchar(fmt) || zh_plan == identical(fmt, "bep-zh"))
+    return(htmltools::tags$li(paste0("\u7a3f\u4ef6\u8a9e\u8a00\uff1a", lang_label(planned), "\uff08plan.md\uff09")))
+  htmltools::tags$li(class = "th-warn", paste0("\u26a0\ufe0f plan.md \u8aaa\u7a3f\u5b50\u7528", lang_label(planned),
+    "\uff0c\u4f46 main.qmd \u7684 lang \u4e0d\u662f\u3002\u8acb Claude \u628a main.qmd \u7684 lang \u6539\u6210\u548c plan.md \u4e00\u6a23\u3002"))
 }

@@ -262,6 +262,8 @@ body.th-chat-wide .th-chat-panel { width: 680px; }
 .th-chat-perm > div { margin-top: 4px; }
 .th-chat-meta { padding: 6px 14px 8px 14px; border-bottom: 1.5px solid var(--th-edge); font-size: .8rem; color: var(--th-muted); }
 .th-chat-meta b { color: #f8f8f2; font-weight: 600; }
+.th-chat-compact { font-size: .82rem; color: var(--th-muted); border-left: 3px solid #bd93f9; padding: 2px 8px; margin: 6px 0; }
+.th-ctx .kit-hint { margin: 0; white-space: nowrap; }
 .th-ctx { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .th-ctx-bar { flex: 1; height: 6px; background: #21222c; border-radius: 3px; overflow: hidden; }
 .th-ctx-bar > span { display: block; height: 100%; background: #50fa7b; }

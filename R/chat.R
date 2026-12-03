@@ -144,6 +144,9 @@ chat_args <- function(cfg, session_id = NULL, extra = character(),
     "--tools", paste(tools, collapse = ","),
     "--allowedTools", allowed,
     "--append-system-prompt", chat_system_note,
+    # --restricted skips the user's settings, so say it here: a full context
+    # is compacted, not cut off
+    "--autocompact", "auto",
     if (is.finite(cfg$budget_usd) && cfg$budget_usd > 0)
       c("--max-budget-usd", format(cfg$budget_usd)),
     if (nzchar(cfg$model)) c("--model", cfg$model),
@@ -359,6 +362,7 @@ chat_finish <- function(path, dir, turn, status = NULL) {
   if (!is.null(ev$model)) st$model <- ev$model
   if (!is.null(ev$window)) st$window <- ev$window
   if (!is.null(ev$skills)) st$skills <- as.list(ev$skills)
+  save_usage(ev$limits)
   st$effort <- meta$effort
   st$turns <- (st$turns %||% 0) + 1
   write_json_file(st, file.path(dir, "chat.json"))
@@ -371,7 +375,7 @@ chat_finish <- function(path, dir, turn, status = NULL) {
 # The events of one turn: Claude's text, the tools it used, and the result.
 parse_stream <- function(file) {
   out <- list(events = list(), result = NULL, session_id = NULL, context = NULL,
-              model = NULL, window = NULL, skills = NULL)
+              model = NULL, window = NULL, skills = NULL, limits = NULL)
   if (!file.exists(file)) return(out)
   lines <- tryCatch(read_lines_utf8(file), error = function(e) character())
   for (l in lines[nzchar(lines)]) {
@@ -381,6 +385,11 @@ parse_stream <- function(file) {
       out$session_id <- d$session_id
       out$model <- d$model
       out$skills <- unlist(d$skills %||% d$slash_commands)
+    } else if (identical(d$type, "system") && identical(d$subtype, "compact_boundary")) {
+      out$events[[length(out$events) + 1]] <- list(kind = "compact",
+        pre = d$compact_metadata$pre_tokens %||% NA)
+    } else if (identical(d$type, "rate_limit_event")) {
+      out$limits <- rate_limits(d$rate_limit_info, out$limits)
     } else if (identical(d$type, "assistant")) {
       u <- d$message$usage
       if (!is.null(u)) out$context <- sum(unlist(u[c("input_tokens", "cache_read_input_tokens",
@@ -402,6 +411,34 @@ parse_stream <- function(file) {
     }
   }
   out
+}
+
+# The subscription's usage windows from a rate_limit_event: share used (0-1)
+# and when it resets, per window (seven_day, five_hour, ...)
+rate_limits <- function(info, out = NULL) {
+  out <- out %||% list()
+  w <- info$unifiedWindows
+  if (length(w)) {
+    for (k in names(w)) if (!is.null(w[[k]]$utilization))
+      out[[k]] <- list(used = as.numeric(w[[k]]$utilization), resets = w[[k]]$resetsAt %||% NA)
+  } else if (!is.null(info$rateLimitType) && !is.null(info$utilization)) {
+    out[[info$rateLimitType]] <- list(used = as.numeric(info$utilization), resets = info$resetsAt %||% NA)
+  }
+  out
+}
+
+# The last usage seen, for every project: the limits belong to the account
+usage_path <- function() file.path(th_home(), "usage.json")
+save_usage <- function(limits) {
+  if (!length(limits)) return(invisible())
+  old <- read_usage()
+  for (k in names(limits)) old$windows[[k]] <- limits[[k]]
+  old$seen <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
+  write_json_file(old, usage_path())
+}
+read_usage <- function() {
+  u <- tryCatch(read_json_file(usage_path()), error = function(e) NULL)
+  if (is.null(u)) list(windows = list()) else u
 }
 
 # One short line for a tool call, in plain words
@@ -562,6 +599,8 @@ turn_ui <- function(path, dir, turn) {
   }
   for (e in ev$events) {
     if (e$kind == "tool") tools <- c(tools, tool_summary(e$name, e$input, path))
+    else if (e$kind == "compact") { flush(); body[[length(body) + 1]] <- htmltools::div(class = "th-chat-compact",
+      "\u5c0d\u8a71\u5feb\u6eff\u4e86\uff0c\u5df2\u81ea\u52d5\u58d3\u7e2e\uff1a\u524d\u9762\u7684\u5167\u5bb9\u63db\u6210\u6458\u8981\uff0c\u5c0d\u8a71\u7e7c\u7e8c\u3002") }
     else { flush(); body[[length(body) + 1]] <- htmltools::div(class = "th-chat-claude", safe_markdown(e$text)) }
   }
   flush()

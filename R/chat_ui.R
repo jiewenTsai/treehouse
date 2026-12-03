@@ -207,7 +207,8 @@ chat_server <- function(input, output, session, cur) {
         htmltools::span(sprintf("\u5167\u5bb9 %sk / %sk", round(used / 1000), round(win / 1000))),
         htmltools::div(class = paste("th-ctx-bar", if (pct >= 80) "th-ctx-high" else if (pct >= 50) "th-ctx-mid"),
           htmltools::span(style = sprintf("width:%d%%", pct))),
-        htmltools::span(sprintf("%d%%", pct))))
+        htmltools::span(sprintf("%d%%", pct))),
+      usage_line(read_usage()))
   })
 
   output$chat_history <- shiny::renderUI({
@@ -352,4 +353,29 @@ recent_turn <- function(dir) {
   if (identical(m$status, "running")) return(TRUE)
   end <- suppressWarnings(as.POSIXct(m$ended %||% "", format = "%Y-%m-%d %H:%M:%S"))
   !is.na(end) && difftime(Sys.time(), end, units = "secs") < quiet_secs + 5
+}
+
+# The subscription's weekly (and five-hour) usage, as last reported by
+# Claude Code. It belongs to the account, so it shows for every project.
+usage_line <- function(u) {
+  w <- u$windows
+  if (!length(w)) return(htmltools::div(class = "th-ctx",
+    "\u672c\u9031\u7528\u91cf\uff1a\u9001\u51fa\u4e00\u53e5\u5f8c\u624d\u77e5\u9053"))
+  lab <- c(seven_day = "\u672c\u9031", seven_day_opus = "\u672c\u9031 Opus",
+           seven_day_sonnet = "\u672c\u9031 Sonnet", five_hour = "5 \u5c0f\u6642")
+  keys <- intersect(names(lab), names(w))
+  htmltools::tagList(lapply(keys, function(k) {
+    pct <- min(100, round(100 * as.numeric(w[[k]]$used %||% 0)))
+    rs <- suppressWarnings(as.numeric(w[[k]]$resets))
+    when <- if (is.finite(rs)) format(as.POSIXct(rs, origin = "1970-01-01"),
+                                      if (k == "five_hour") "%H:%M" else "%m/%d %H:%M") else ""
+    htmltools::div(class = "th-ctx",
+      htmltools::span(paste0(lab[[k]], "\u7528\u91cf")),
+      htmltools::div(class = paste("th-ctx-bar", if (pct >= 80) "th-ctx-high" else if (pct >= 50) "th-ctx-mid"),
+        htmltools::span(style = sprintf("width:%d%%", pct))),
+      htmltools::span(sprintf("%d%%", pct)),
+      if (nzchar(when)) htmltools::span(class = "kit-hint", paste0(when, " \u91cd\u7f6e")))
+  }),
+  htmltools::div(class = "kit-hint", paste0("\u7528\u91cf\u662f ", substr(u$seen %||% "", 6, 16),
+    " \u90a3\u4e00\u53e5\u7684\u6578\u5b57\uff0c\u6bcf\u9001\u4e00\u53e5\u66f4\u65b0\u3002\u5c0d\u8a71\u6eff\u4e86\u6703\u81ea\u52d5\u58d3\u7e2e\u3002")))
 }

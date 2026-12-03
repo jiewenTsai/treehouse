@@ -1,0 +1,56 @@
+fx <- function(name) system.file("fixtures", name, package = "treehouse")
+today <- as.Date("2026-12-03")
+
+test_that("flow: p1 is at the kill leaf, after Gate 1", {
+  s <- flow_steps(read_project(fx("p1-explore"), today = today))
+  expect_equal(s$id[s$current], "kill")
+  expect_true(all(s$done[s$id %in% c("plan", "gate1")]))
+  expect_false(any(s$done[s$phase > 1]))
+})
+
+test_that("flow: p3 has its language and paragraphs, and waits on the adversarial pass", {
+  p <- read_project(fx("p3-form"), today = today)
+  expect_equal(manuscript_lang(p), "en")
+  s <- flow_steps(p)
+  expect_true(all(s$done[s$phase == 1]))
+  expect_true(all(s$done[s$id %in% c("lang", "dots", "write")]))
+  expect_equal(s$id[s$current], "adversarial")
+  expect_equal(s$prompt[s$id == "word"], "")
+  expect_true(all(nzchar(s$prompt[s$id != "word"])))
+})
+
+test_that("flow: the language falls back to main.qmd, then to NA", {
+  p <- read_project(fx("p4-zh"), today = today)
+  expect_equal(manuscript_lang(p), "zh-TW")
+  p$plan$raw <- sub("^Manuscript language:.*$", "Manuscript language: [zh-TW / en]", p$plan$raw)
+  expect_equal(manuscript_lang(p), "zh-TW")      # from paper/main.qmd
+  p$path <- tempfile()
+  expect_true(is.na(manuscript_lang(p)))
+})
+
+test_that("rate limits: weekly use is read from a rate_limit_event", {
+  info <- list(status = "allowed", rateLimitType = "seven_day",
+               unifiedWindows = list(seven_day = list(utilization = 0.26, resetsAt = 1796364000),
+                                     five_hour = list(utilization = 0.4, resetsAt = 1796300000)))
+  l <- rate_limits(info)
+  expect_equal(l$seven_day$used, 0.26)
+  expect_equal(l$five_hour$resets, 1796300000)
+  l2 <- rate_limits(list(rateLimitType = "seven_day", utilization = 0.5, resetsAt = 1))
+  expect_equal(l2$seven_day$used, 0.5)
+})
+
+test_that("stream: a compact boundary and the usage are picked up", {
+  f <- tempfile(fileext = ".jsonl")
+  writeLines(c(
+    '{"type":"system","subtype":"init","session_id":"s1","model":"m"}',
+    '{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"seven_day":{"utilization":0.3,"resetsAt":5}}}}',
+    '{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"auto","pre_tokens":190000}}'), f)
+  ev <- parse_stream(f)
+  expect_equal(ev$limits$seven_day$used, 0.3)
+  expect_equal(ev$events[[1]]$kind, "compact")
+})
+
+test_that("chat: autocompact is passed, since user settings are skipped", {
+  a <- chat_args(chat_defaults)
+  expect_equal(a[match("--autocompact", a) + 1], "auto")
+})
