@@ -702,7 +702,7 @@ app_server <- function(poll_ms) {
       p <- ok_cur()
       md <- start_summary(p)
       if (!nzchar(md)) return(NULL)
-      htmltools::div(class = "th-md", safe_markdown(md))
+      htmltools::div(class = "th-md th-start", safe_markdown(md))
     })
 
     output$tests_raw <- shiny::renderUI({

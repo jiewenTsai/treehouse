@@ -637,6 +637,9 @@ safe_markdown <- function(text) {
   html <- commonmark::markdown_html(paste(lines, collapse = "\n"), extensions = TRUE)
   html <- gsub('href="(?!https?://|mailto:|#)[^"]*"', 'href="#"', html, perl = TRUE, ignore.case = TRUE)
   html <- gsub("<a href=", '<a target="_blank" rel="noopener noreferrer" href=', html, fixed = TRUE)
+  # a wide table scrolls sideways inside its own box, not the page
+  html <- gsub("<table>", '<div class="th-tscroll"><table>', html, fixed = TRUE)
+  html <- gsub("</table>", "</table></div>", html, fixed = TRUE)
   htmltools::HTML(html)
 }
 

@@ -248,11 +248,26 @@ a.th-tab-now::after { content: '\\73fe\\5728'; font-size: .68rem; margin-left: 6
 #' @return Markdown text, "" when there is nothing yet.
 #' @keywords internal
 start_summary <- function(p) {
+  # the "Key: value" lines at the top of plan.md, one per line, would run
+  # together as one paragraph in markdown: show them as a list, key in bold
+  header_fields <- function(x) {
+    # "Key: value", also "Key (note): value" with full-width brackets or colon
+    # (code points, not literal characters, so it works in any locale)
+    x <- enc2utf8(x)
+    re <- "(*UTF)^([A-Z][A-Za-z ]{1,24}?)\\s*((?:\\x{FF08}[^\\x{FF09}]*\\x{FF09}|\\([^)]*\\))?)\\s*([:\\x{FF1A}])\\s*(?=\\S)"
+    key <- grepl(re, x, perl = TRUE)
+    x[key] <- sub(re, "- **\\1**\\2\\3 ", x[key], perl = TRUE)
+    nxt <- c(key[-1], FALSE)
+    # a list ends before the next line that is not a field (a table, say)
+    end <- which(key & !nxt & c(nzchar(trimws(x[-1])), FALSE))
+    for (i in rev(end)) x <- append(x, "", i)
+    x
+  }
   raw <- p$plan$raw %||% character()
   out <- character()
   h2 <- grep("^## ", raw)
   top <- if (length(h2)) raw[seq_len(h2[1] - 1)] else raw
-  if (any(nzchar(trimws(top)))) out <- c(out, top)
+  if (any(nzchar(trimws(top)))) out <- c(out, header_fields(top))
   h <- grep("^#{2,4} ", raw)
   par <- grep("^#{2,4} .*(Parent|母論文)", raw)[1]
   if (!is.na(par)) {
