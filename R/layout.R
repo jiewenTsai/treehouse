@@ -9,7 +9,7 @@
 
 # What treehouse reads, as mentor's references/files.md names it. The tests
 # check this list against that file when it is at hand.
-layout_paths <- c("plan.md", "log.md", "tests.md", "reviewer-notes.md", "author-notes.md", "status.yaml",
+layout_paths <- c("plan.md", "log.md", "tests.md", "reviewer-notes.md", "author-notes.md", "placement.yaml", "status.yaml",
   "framings.md", "report/", "VERSION", "derived.md", "CHECKS.md", "figdata/", "objects/",
   "old/", "figures/", "paper/", "main.qmd", "figures-tables.qmd", "dots.md",
   "adversarial-report.md", "coldread-report.md", "gates-report.md", "returned/",

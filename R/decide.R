@@ -42,7 +42,7 @@ turn_summary <- function(text) {
   text <- paste(unlist(text), collapse = "\n")
   if (!nzchar(text)) return(NULL)
   m <- regmatches(text, gregexpr(summary_re, text, perl = TRUE))[[1]]
-  if (!length(m)) return(NULL)
+  if (!length(m)) return(prose_summary(text))
   body <- sub(summary_re, "\\1", m[length(m)], perl = TRUE)
   lines <- trimws(strsplit(body, "\r?\n")[[1]])
   # a full-width colon after the key is read too
@@ -56,6 +56,62 @@ turn_summary <- function(text) {
               options = as.list(utils::head(get("option"), 6)), suggest = one("suggest"))
   if (is.null(out$status) && length(out$options)) out$status <- "wait"
   out[!vapply(out, is.null, TRUE)]
+}
+
+# A reply without the block: in a long conversation Claude may follow its
+# own earlier replies instead of the system prompt. Its question and
+# choices are then read from the end of the text: replies it asks for in
+# quotes (reply "follow the suggestion"), or a numbered list right after
+# a question.
+prose_summary <- function(text) {
+  x <- trimws(strsplit(gsub("\r", "", text), "\n")[[1]])
+  x <- x[nzchar(x)]
+  if (!length(x)) return(NULL)
+  tail_x <- utils::tail(x, 14)
+  is_q <- function(l) grepl("[\uff1f?]\\s*$|[\uff1f?][^\uff1f?]{0,40}$", l)
+  clean <- function(o) trimws(gsub("\\*\\*|__|`", "", o))
+  ask <- NULL; opts <- character()
+  # a reply asked for in corner quotes after hui, huifu, xuan, ...
+  q <- unlist(regmatches(tail_x, gregexpr("(\u56de\u8986|\u56de|\u9078|\u8f38\u5165|\u6253)\\s*\u300c([^\u300d]{1,40})\u300d", tail_x, perl = TRUE)))
+  if (length(q)) {
+    opts <- unique(sub("^.*\u300c([^\u300d]+)\u300d$", "\\1", q, perl = TRUE))
+    hit <- tail_x[grepl("\u300c", tail_x) & (is_q(tail_x) | grepl("\u56de", tail_x))]
+    qs <- tail_x[is_q(tail_x)]
+    ask <- if (length(qs)) qs[length(qs)] else hit[length(hit)]
+  } else {
+    item <- "^(\\d+)[.\u3001)\uff09]\\s*(.+)$"
+    for (i in rev(seq_along(tail_x))) {
+      if (!is_q(tail_x[i]) && !grepl("[\uff1a:]\\s*$", tail_x[i])) next
+      after <- if (i < length(tail_x)) tail_x[(i + 1):length(tail_x)] else character()
+      k <- 0
+      while (k < length(after) && grepl(item, after[k + 1], perl = TRUE)) k <- k + 1
+      # a question with numbered choices under it, and at most a line after
+      items <- clean(sub(item, "\\2", after[seq_len(k)], perl = TRUE))
+      # numbered yes/no questions ("please confirm: 1. ... ok? 2. ..."): one yes for all
+      if (k >= 1 && length(after) - k <= 2 && all(is_q(items))) {
+        ask <- paste(c(clean(tail_x[i]), paste0(seq_len(k), ". ", items)), collapse = " ")
+        opts <- "\u90fd\u53ef\u4ee5"
+        break
+      }
+      if (k >= 2 && length(after) - k <= 2 && (is_q(tail_x[i]) || grepl("\u9078", tail_x[i]))) {
+        opts <- items
+        # a bold label before a colon is the choice; the rest explains it
+        lab <- sub("^([^\uff1a:]{1,30})[\uff1a:].*$", "\\1", opts)
+        opts <- ifelse(nchar(lab) < nchar(opts), lab, opts)
+        ask <- clean(tail_x[i])
+        break
+      }
+    }
+    if (is.null(ask)) {
+      last <- utils::tail(tail_x, 3)
+      qs <- last[is_q(last)]
+      if (length(qs)) ask <- clean(qs[length(qs)])
+    }
+  }
+  if (is.null(ask) && !length(opts)) return(NULL)
+  out <- list(status = "wait", ask = if (!is.null(ask)) clean(ask),
+              options = as.list(utils::head(opts, 6)), guessed = TRUE)
+  out[!vapply(out, function(v) is.null(v) || !length(v), TRUE)]
 }
 
 strip_summary <- function(text) gsub(summary_re, "", text, perl = TRUE)

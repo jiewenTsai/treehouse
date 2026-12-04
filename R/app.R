@@ -153,6 +153,7 @@ app_ui <- function(request) {
     htmltools::tags$style(htmltools::HTML(tree_list_css)),
     htmltools::tags$style(htmltools::HTML(manuscript_css)),
     htmltools::tags$style(htmltools::HTML(notes_css)),
+    htmltools::tags$style(htmltools::HTML(placement_css)),
     htmltools::tags$script(htmltools::HTML(notes_js)),
     kitDesign::kit_navgroups(list(
       kitDesign::kit_navgroup("\u7e3d\u89bd", c(home = "\u6240\u6709\u5c08\u6848")),
@@ -533,6 +534,7 @@ app_server <- function(poll_ms) {
     chat_server(input, output, session, cur)
     export_server(input, output, session, cur)
     notes_server(input, output, session, cur, notify)
+    placement_server(input, cur, notify)
 
     output$scope_line <- shiny::renderUI({
       p <- cur()
@@ -717,6 +719,13 @@ app_server <- function(poll_ms) {
       kind_cards <- function(k) Filter(function(c) c$kind == k, cards)
       fig_cards <- kind_cards("figure")
       fig_card <- function(stem) Filter(function(c) c$label == stem, fig_cards)[1][[1]]
+      # where the author wants each object, and where the draft has it now
+      place <- read_placement(p$path)
+      fig_keys <- vapply(fig$stem, function(st) figure_key(labels, st), "")
+      now <- paper_placement(p$path, c(fig_keys, vapply(ptab, function(t) t$label, ""),
+        vapply(cards, function(c) c$label, ""), eqs$label))
+      pick_ui <- function(key) if (!is.null(key) && nzchar(key))
+        placement_ui(key, place[key] %||% NA, now[key] %||% NA)
       htmltools::tagList(
         htmltools::p(class = "kit-hint",
           "\u6bcf\u500b\u7269\u4ef6\u7684\u6a19\u984c\u3001\u8aaa\u660e\uff08note\uff09\u548c\u639b\u5728\u54ea\u7247\u8449\u5b50\uff0c\u5beb\u5728 ",
@@ -728,7 +737,8 @@ app_server <- function(poll_ms) {
         if (!nrow(fig)) htmltools::p(class = "kit-hint", "\u9084\u6c92\u6709\u5716\u3002") else
           # figures that cannot be traced come first
           lapply(order(fig$ok), function(i) figure_block(p$path, fig[i, ],
-            card = fig_card(fig$stem[i]), paper = paper_label_for(labels, fig$stem[i]))),
+            card = fig_card(fig$stem[i]), paper = paper_label_for(labels, fig$stem[i]),
+            place = pick_ui(fig_keys[[i]]))),
         htmltools::h4("\u8868"),
         if (!length(ptab) && !length(kind_cards("table")))
           htmltools::p(class = "kit-hint", "\u7a3f\u5b50\u88e1\u9084\u6c92\u6709\u8868\uff08\u7b2c 2 \u671f\u5beb\u5728 paper/figures-tables.qmd\uff09\u3002"),
@@ -738,10 +748,11 @@ app_server <- function(poll_ms) {
           note <- if (nzchar(t$note)) t$note else pl$note %||% NA
           htmltools::div(class = "th-ptable",
             object_title(if (nzchar(t$label)) t$label else t$file, cap),
+            pick_ui(t$label),
             safe_markdown(t$md),
             object_note(note, missing = TRUE))
         }),
-        lapply(kind_cards("table"), function(c) object_block(p$path, c)),
+        lapply(kind_cards("table"), function(c) object_block(p$path, c, pick_ui(c$label))),
         lapply(c("equation", "algorithm", "code"), function(k) {
           ks <- kind_cards(k)
           # draft formulas that have no card of their own
@@ -751,8 +762,8 @@ app_server <- function(poll_ms) {
               "\u516c\u5f0f\u8981\u8aaa\u660e\u6bcf\u500b\u7b26\u865f\u7684\u610f\u601d\uff1a\u5beb\u5728\u5361\u7247\u7684 ",
               htmltools::code("symbols:"), "\uff08\u4e00\u884c\u4e00\u500b\uff0c", htmltools::code("\\theta_j: \u53d7\u8a66\u8005 j \u7684\u80fd\u529b"), "\uff09\u3002"),
             if (!length(ks) && !(k == "equation" && nrow(loose))) htmltools::p(class = "kit-hint", "\u9084\u6c92\u6709\u3002")
-            else lapply(ks[order(vapply(ks, function(c) c$ok, TRUE))], function(c) object_block(p$path, c)),
-            if (k == "equation" && nrow(loose)) lapply(seq_len(nrow(loose)), function(i) equation_block(loose[i, ])))
+            else lapply(ks[order(vapply(ks, function(c) c$ok, TRUE))], function(c) object_block(p$path, c, pick_ui(c$label))),
+            if (k == "equation" && nrow(loose)) lapply(seq_len(nrow(loose)), function(i) equation_block(loose[i, ], pick_ui(loose$label[i]))))
         }),
         htmltools::h4("\u5831\u544a"),
         if (nzchar(rel)) htmltools::p(class = "kit-hint", "\u986f\u793a\u6700\u65b0\u7684\u7248\u672c\uff1a", htmltools::code(paste0("report/", rel, "/"))),
@@ -956,7 +967,7 @@ log_display <- function(lg) {
   out
 }
 
-figure_block <- function(path, row, card = NULL, paper = NULL) {
+figure_block <- function(path, row, card = NULL, paper = NULL, place = NULL) {
   imgs <- strsplit(row$image, ", ")[[1]]
   png <- imgs[grepl("\\.(png|jpe?g|svg)$", imgs, ignore.case = TRUE)][1]
   img <- NULL
@@ -978,6 +989,7 @@ figure_block <- function(path, row, card = NULL, paper = NULL) {
     object_title(row$stem, pick("caption"),
                  if (!row$ok) " \u00b7 \u627e\u4e0d\u5230\u4f86\u6e90\u6a94",
                  if (!is.null(card) && nzchar(card$leaf)) htmltools::span(class = "th-obj-leaf", paste("\u8449\u5b50", card$leaf))),
+    place,
     htmltools::div(class = "th-figrow",
       if (!is.null(img)) img else htmltools::p(class = "kit-hint", "\u9084\u6c92\u6709\u5716\u6a94\u3002"),
       # a figure with an editable source is a diagram; otherwise a data figure
@@ -1013,10 +1025,11 @@ object_symbols_ui <- function(sym) {
 }
 
 # a formula of the draft that has no card
-equation_block <- function(eq) {
+equation_block <- function(eq, place = NULL) {
   lab <- if (nzchar(eq$label)) eq$label else if (nzchar(eq$tag)) paste0("(", eq$tag, ")") else "\u672a\u547d\u540d"
   htmltools::div(class = "th-obj",
     htmltools::h5(lab, htmltools::span(class = "th-obj-leaf", paste0("paper/", eq$file))),
+    place,
     htmltools::div(class = "th-obj-math", safe_markdown(paste0("$$", eq$tex, "$$"))),
     htmltools::p(class = "kit-hint th-obj-miss",
       "\u7f3a\u7b26\u865f\u8aaa\u660e\uff1a\u5beb\u4e00\u5f35\u5361\u7247 ",
@@ -1033,7 +1046,7 @@ object_note <- function(note, missing = FALSE) {
 }
 
 # one object card: table, equation, algorithm or code
-object_block <- function(path, card) {
+object_block <- function(path, card, place = NULL) {
   chk <- function(k) kitDesign::kit_check(if (k$has) "ok" else "todo",
     if (k$has) k$title else paste0("\u7f3a\uff1a", k$title), why = k$what)
   shown <- switch(card$kind,
@@ -1053,6 +1066,7 @@ object_block <- function(path, card) {
     object_title(card$label, card$caption,
       if (!card$ok) " \u00b7 \u627e\u4e0d\u5230\u4f86\u6e90\u6a94",
       if (nzchar(card$leaf)) htmltools::span(class = "th-obj-leaf", paste("\u8449\u5b50", card$leaf))),
+    place,
     shown,
     if (card$kind == "equation") object_symbols_ui(card$symbols),
     object_note(card$note, missing = card$kind %in% c("table", "figure")),

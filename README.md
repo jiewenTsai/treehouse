@@ -1,7 +1,7 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.21.0, for the
+mentor skills in Claude Code. Version 0.22.0, for the
 file format of mentor 8.1 to 8.7 (WITHDRAW lines from 8.1.2, the adversarial report from 8.2,
 the writing language and returned Word from 8.4, a new conversation per phase from 8.5,
 manuscripts from elsewhere and review rounds from 8.6, rigor, SKIP lines and object cards
@@ -129,6 +129,7 @@ removes it from the list. treehouse never deletes a file.
 | `figures/`, `report/figdata/` | figure tracing: data + script for a data figure, an editable source for a diagram |
 | `report/objects/` | object cards: tables, equations (derivations), algorithms and code listings, with caption, note and leaf |
 | `author-notes.md` | your notes to Claude and its answers (the 意見 tab) |
+| `placement.yaml` | where each figure, table and formula goes (body, appendix, off) |
 | `framings.md` | the ten framings and the candidates, written by mentor-framing |
 | `paper/` | the draft files and their translations, `adversarial-report.md`, `coldread-report.md`, `gates-report.md`, `returned/` |
 | `source/`, `reviews/` | a manuscript from elsewhere; the rounds of review, each with `revision-map.md` and `response.md` once written |
@@ -213,6 +214,13 @@ and leaf. The note is shown under the object as APA prints it (*Note.*);
 an `apa-note` in the draft is shown as well. A derivation can be a leaf of
 its own: its test is the derivation, and its check a numeric or symbolic
 one.
+
+Under each figure, table and formula, **放哪裡** sets where it goes: 正文
+(the body), 附錄 (the appendix) or 收掉 (left out of the paper; it stays in
+`report/`). The choice is saved in `placement.yaml` at the top of the
+project, one `label: main | appendix | off` per line, and Claude makes the
+paper match it. Next to the buttons treehouse shows where the draft has the
+object now, and marks the ones Claude has not moved yet.
 
 ## Where files go
 
@@ -345,7 +353,11 @@ What Claude may do is set by command-line flags, not by asking it:
 | Never | files outside the folder; connectors (mail, calendar, Notion) |
 
 A refused command is listed under the turn with a button, **允許一次再試**,
-that allows exactly that command for one turn and asks Claude to go on.
+that allows exactly that command for one turn and asks Claude to go on. A
+script of several lines is allowed line by line (comment lines are skipped).
+Claude Code refuses `cp` with an option (`-p`, `-r`, `-R`) even when it is
+allowed, so such a call has no button; Claude copies folders with a short R
+script (`file.copy(..., recursive = TRUE, copy.date = TRUE)`) instead.
 
 Long runs (a simulation, a slow `Rscript`, a `quarto render`) would stop when
 Claude's turn ends, so Claude hands them to treehouse instead: it ends its

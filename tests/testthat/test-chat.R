@@ -35,6 +35,12 @@ test_that("the command line keeps Claude inside the folder", {
   # one rule per part: Claude Code checks a chained command part by part
   expect_equal(denial_rule("Bash", list(command = "cd /p && Rscript R/a.R 2>&1 | tail -80")),
                c("Bash(cd /p)", "Bash(Rscript R/a.R)", "Bash(tail -80)"))
+  # a script: one rule per line, comment lines skipped
+  expect_equal(denial_rule("Bash", list(command = "set -e\nmkdir -p a\n# copy\ncp a/x b/x")),
+               c("Bash(set -e)", "Bash(mkdir -p a)", "Bash(cp a/x b/x)"))
+  # cp with an option is refused by Claude Code itself
+  expect_true(never_allowed(denial_rule("Bash", list(command = "mkdir b\ncp -Rp a/. b/"))))
+  expect_false(never_allowed("Bash(cp a/x b/x)"))
   expect_true(is_run_rule(c("Bash(cd /p)", "Bash(Rscript R/a.R)")))
   expect_false(is_run_rule("Bash(rm -rf x)"))
   expect_false("Bash(Rscript:*)" %in% chat_allowed(cfg))

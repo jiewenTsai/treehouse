@@ -1,0 +1,21 @@
+test_that("placement is written, read and compared with the draft", {
+  d <- tempfile(); dir.create(file.path(d, "paper"), recursive = TRUE)
+  expect_length(read_placement(d), 0)
+  set_placement(d, "fig-steps", "appendix")
+  set_placement(d, "tbl-items", "off")
+  set_placement(d, "fig-steps", "main")
+  v <- read_placement(d)
+  expect_equal(v[["fig-steps"]], "main")
+  expect_equal(v[["tbl-items"]], "off")
+  expect_error(set_placement(d, "x", "nowhere"))
+  expect_error(set_placement(d, "a b", "main"))
+  writeLines(c("# Results", "![Steps](../figures/fig-steps.png){#fig-steps}",
+               "$$ x $$ {#eq-one}", "# Appendix", ": Items {#tbl-items}"),
+             file.path(d, "paper", "main.qmd"))
+  now <- paper_placement(d, c("fig-steps", "tbl-items", "eq-one", "eq-two"))
+  expect_equal(unname(now), c("main", "appendix", "main", "off"))
+  ui <- as.character(placement_ui("tbl-items", c(`tbl-items` = "off"), c(`tbl-items` = "appendix")))
+  expect_match(ui, "th-place-on")
+  expect_match(ui, "th-place-diff")
+  expect_null(placement_ui(""))
+})

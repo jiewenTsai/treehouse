@@ -119,6 +119,11 @@ chat_system_note <- paste(
   "line what you tried and why, and end your turn; do not ask the user to change settings.",
   "In shell commands do not redirect output into files (> file): such a command is",
   "always refused. Let the script write its own files.",
+  "Put one command per line, without comments or $( ). To copy files use plain",
+  "`cp from to`, one file per line: cp with any option (-p, -r, -R) is always refused,",
+  "even when the user allows it. To copy a folder or keep file dates, write a short R",
+  "script with file.copy(..., recursive = TRUE, copy.date = TRUE) and run it with Rscript.",
+  "Never ask the user to run a command in a terminal; find a way that treehouse allows.",
   "Anything you start in the background is stopped when your turn ends. So for a",
   "command that may take more than about five minutes (a long Rscript, a simulation,",
   "a quarto render), do not run it yourself: write what it is for, then end your reply",
@@ -132,6 +137,11 @@ chat_system_note <- paste(
   "Each phase of the project starts a new conversation: on the first turn of a",
   "conversation, read plan.md, log.md and tests.md (and status.yaml if there is one)",
   "before anything else, and carry on from them.",
+  "Read placement.yaml too if there is one: the author's choice for each figure, table",
+  "and formula (by label or figure file stem): main (in the body), appendix (in the",
+  "appendix) or off (left out of the paper; keep it in report/ and do not cite it).",
+  "When you write, revise or assemble the paper, make it match, and say what you moved.",
+  "Only the author writes placement.yaml; never write it yourself.",
   "At the start of every turn, read author-notes.md if there is one: notes from the",
   "author. Answer each open note (do it, or say why not) with a line under it,",
   "`> Claude YYYY-MM-DD: ...`, and set its status to done, cannot or kept (a rule for",
@@ -217,15 +227,26 @@ chat_args <- function(cfg, session_id = NULL, extra = character(),
     if (!is.null(session_id) && nzchar(session_id)) c("--resume", session_id))
 }
 
+# Claude Code refuses cp with any option (-p, -r, -R) whatever the rules say,
+# so allowing such a call again cannot help
+never_allowed <- function(rule) any(grepl("^Bash\\(cp\\s+-", unlist(rule)))
+
+turn_reminder <- paste(
+  "(treehouse: end this reply with the ```treehouse block, as the system prompt says;",
+  "put any question for me in its ask: line and each choice in an option: line.)")
+
 # a refused call that runs R or quarto, which the settings can allow for good
 is_run_rule <- function(rule) any(grepl("^Bash\\((Rscript|R|quarto)( |\\))", unlist(rule)))
 
-# The rules that allow one refused call again. Claude Code checks each part
-# of a chained or piped command on its own, so a rule for the whole line never
-# matches; one rule per part does (read-only parts like tail pass anyway).
+# The rules that allow one refused call again. Claude Code checks each line
+# and each part of a chained or piped command on its own, so a rule for the
+# whole script never matches; one rule per part does (read-only parts like
+# tail pass anyway, and comment lines are skipped).
 denial_rule <- function(tool, input) {
   if (identical(tool, "Bash") && !is.null(input$command)) {
-    parts <- strsplit(input$command, "\\s*(&&|\\|\\||;|\\|)\\s*")[[1]]
+    lines <- trimws(strsplit(input$command, "\n", fixed = TRUE)[[1]])
+    lines <- lines[nzchar(lines) & !startsWith(lines, "#")]
+    parts <- unlist(strsplit(lines, "\\s*(&&|\\|\\||;|\\|)\\s*"))
     parts <- trimws(gsub("\\s*2>(&1|/dev/null)", "", parts))
     parts <- unique(parts[nzchar(parts)])
     return(paste0("Bash(", parts, ")"))
@@ -374,8 +395,12 @@ chat_send <- function(path, prompt, extra = character(), cfg = chat_config(),
                     read_dirs = chat_read_dirs(path))
   cmd <- claude; pre <- character()
   if (grepl("\\.cmd$", claude, ignore.case = TRUE)) { cmd <- "cmd.exe"; pre <- c("/c", claude) }
+  # a reminder the author does not see: in a long conversation Claude may
+  # follow its own earlier replies over the system prompt
+  stdin_f <- sub("\\.prompt\\.txt$", ".stdin.txt", f$prompt)
+  writeLines(enc2utf8(c(prompt, "", turn_reminder)), stdin_f, useBytes = TRUE)
   px <- tryCatch(processx::process$new(
-    cmd, c(pre, args), wd = path, stdin = f$prompt, stdout = f$out, stderr = f$err,
+    cmd, c(pre, args), wd = path, stdin = stdin_f, stdout = f$out, stderr = f$err,
     env = chat_env(), cleanup_tree = TRUE),
     error = function(e) e)
   if (inherits(px, "error")) {
@@ -831,7 +856,9 @@ turn_footer <- function(meta, turn, latest = TRUE) {
       htmltools::strong("\u88ab\u64cb\u4e0b\u7684\u52d5\u4f5c"),
       lapply(seq_along(den), function(i) htmltools::div(
         htmltools::code(den[[i]]$what),
-        if (latest) htmltools::tags$button(type = "button", class = "btn btn-sm btn-outline-warning th-allow",
+        if (latest && never_allowed(den[[i]]$rule)) htmltools::span(class = "text-muted small",
+          "Claude Code \u4e0d\u8b93 cp \u5e36\u53c3\u6578\uff0c\u5141\u8a31\u4e5f\u6c92\u7528\u3002\u8acb Claude \u6539\u7528 R \u8907\u88fd\u3002")
+        else if (latest) htmltools::tags$button(type = "button", class = "btn btn-sm btn-outline-warning th-allow",
           onclick = sprintf("Shiny.setInputValue('chat_allow', {turn: %s, i: %d, n: Math.random()}, {priority: 'event'})",
                             js_quote(turn), i),
           "\u5141\u8a31\u4e00\u6b21\u518d\u8a66"),

@@ -50,3 +50,16 @@ test_that("auto-run stops on a turn that waits for the author", {
   expect_match(auto_get(dir)$note, "Which framing?", fixed = TRUE)
   expect_true(latest_needs_author(dir))
 })
+
+test_that("choices are read from a reply without the block", {
+  s <- turn_summary("改字就好。\n\n你回「照建議」，我就改好。")
+  expect_equal(s$status, "wait")
+  expect_equal(unlist(s$options), "照建議")
+  s <- turn_summary("三種做法：\n\n你想怎麼做？\n1. **整張放正文**：表不大時。\n2. 精簡表加附錄\n3. 全部放附錄\n\n我建議選 2。")
+  expect_equal(unlist(s$options), c("整張放正文", "精簡表加附錄", "全部放附錄"))
+  expect_true(s$guessed)
+  s <- turn_summary("請確認：\n1. 這 12 列照表複製，可以嗎？\n2. 路徑也一起改，可以嗎？")
+  expect_equal(unlist(s$options), "都可以")
+  expect_match(s$ask, "12")
+  expect_null(turn_summary("做完了，結果都存在 report/。"))
+})
