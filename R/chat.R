@@ -134,9 +134,14 @@ chat_system_note <- paste(
   "terminal, and do not wait or poll for it.",
   "A spending cap, if you see one, is for this turn only; the next message starts afresh,",
   "so when a turn's budget runs low, stop at a clean point and say what is left.",
-  "Each phase of the project starts a new conversation: on the first turn of a",
-  "conversation, read plan.md, log.md and tests.md (and status.yaml if there is one)",
-  "before anything else, and carry on from them.",
+  "On the first turn of a conversation, read status.yaml, plan.md and the last 30 lines",
+  "of log.md before anything else, and carry on from them; read further back in",
+  "log.md, tests.md or the archives only when a question needs it.",
+  "Never copy a file to keep its old version (no .bak, dated copies, backup folders or",
+  "per-round change notes): treehouse keeps every file as it was before each turn and",
+  "the author can put it back. Keep plan.md and tests.md current: replaced text moves",
+  "to plan-archive.md or tests-archive.md, a rerun changes rows of tests.md in place,",
+  "and each log.md line stays short (about 200 characters; detail goes in a file).",
   "Read placement.yaml too if there is one: the author's choice for each figure, table",
   "and formula (by label or figure file stem): main (in the body), appendix (in the",
   "appendix) or off (left out of the paper; keep it in report/ and do not cite it).",
@@ -277,6 +282,19 @@ read_json_file <- function(f, default = list()) {
   tryCatch(jsonlite::fromJSON(paste(read_lines_utf8(f), collapse = "\n"),
                               simplifyVector = FALSE), error = function(e) default)
 }
+# the same, kept until the file's size or time changes: a turn's meta is
+# read every few seconds while a project is open
+json_cache <- new.env(parent = emptyenv())
+read_json_cached <- function(f, default = list()) {
+  i <- file.info(f, extra_cols = FALSE)
+  if (is.na(i$size)) return(default)
+  key <- paste(i$size, format(i$mtime, "%Y-%m-%d %H:%M:%OS6"))
+  hit <- json_cache[[f]]
+  if (!is.null(hit) && identical(hit$key, key)) return(hit$value)
+  v <- read_json_file(f, default)
+  assign(f, list(key = key, value = v), envir = json_cache)
+  v
+}
 write_json_file <- function(x, f) {
   write_atomic(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null", digits = NA,
                                 pretty = TRUE), f)
@@ -305,7 +323,7 @@ turn_files <- function(dir, turn) {
   b <- file.path(dir, "runs", turn)
   list(meta = paste0(b, ".meta.json"), out = paste0(b, ".jsonl"),
        err = paste0(b, ".err.txt"), prompt = paste0(b, ".prompt.txt"),
-       before = paste0(b, ".before.rds"))
+       before = paste0(b, ".before.rds"), restore = paste0(b, ".restore.rds"))
 }
 
 chat_turns <- function(dir) {
@@ -374,9 +392,14 @@ chat_send <- function(path, prompt, extra = character(), cfg = chat_config(),
   phase <- if (!is.null(p0) && identical(p0$state, "ok")) unname(current_tab(p0))
   new_phase <- isTRUE(cfg$phase_chat) && !is.null(st$session_id) && !is.null(phase) &&
     !is.null(st$phase) && phase_rank(phase) > phase_rank(st$phase)
+  # a conversation grown long starts afresh too: past this size Claude
+  # follows its own old replies, costs more per turn and finds the point
+  # less well. A short note carries on from the last turn.
+  new_long <- !new_phase && long_chat(st)
+  handoff <- if (new_phase || new_long) handoff_note(dir, new_long)
   # chat.json is reset only once claude has started, so a failed start
   # keeps the old conversation
-  if (new_phase) st <- chat_empty_state()
+  if (new_phase || new_long) st <- chat_empty_state()
   turns <- chat_turns(dir)
   turn <- sprintf("%04d", if (length(turns)) as.integer(max(turns)) + 1L else 1L)
   f <- turn_files(dir, turn)
@@ -388,7 +411,8 @@ chat_send <- function(path, prompt, extra = character(), cfg = chat_config(),
                started = format(Sys.time(), "%Y-%m-%d %H:%M:%S"),
                status = "running", session_in = st$session_id,
                cost_before = st$cost_total %||% 0, model = cfg$model, effort = cfg$effort,
-               phase = phase, new_phase = new_phase, step = step, origin = origin)
+               phase = phase, new_phase = new_phase, new_long = new_long,
+               step = step, origin = origin)
   write_json_file(meta, f$meta)
 
   args <- chat_args(cfg, st$session_id, extra, chat_plugin_dirs(cfg),
@@ -398,7 +422,7 @@ chat_send <- function(path, prompt, extra = character(), cfg = chat_config(),
   # a reminder the author does not see: in a long conversation Claude may
   # follow its own earlier replies over the system prompt
   stdin_f <- sub("\\.prompt\\.txt$", ".stdin.txt", f$prompt)
-  writeLines(enc2utf8(c(prompt, "", turn_reminder)), stdin_f, useBytes = TRUE)
+  writeLines(enc2utf8(c(prompt, "", handoff, turn_reminder)), stdin_f, useBytes = TRUE)
   px <- tryCatch(processx::process$new(
     cmd, c(pre, args), wd = path, stdin = stdin_f, stdout = f$out, stderr = f$err,
     env = chat_env(), cleanup_tree = TRUE),
@@ -408,7 +432,7 @@ chat_send <- function(path, prompt, extra = character(), cfg = chat_config(),
     write_json_file(meta, f$meta)
     stop(conditionMessage(px), call. = FALSE)
   }
-  if (new_phase) write_json_file(st, file.path(dir, "chat.json"))
+  if (new_phase || new_long) write_json_file(st, file.path(dir, "chat.json"))
   th_state$runs[[dir]] <- list(px = px, turn = turn)
   turn
 }
@@ -479,6 +503,12 @@ chat_finish <- function(path, dir, turn, status = NULL) {
     meta$files <- compare_snapshots(before$files, snapshot_files(path))
     p1 <- tryCatch(read_project(path), error = function(e) NULL)
     if (!is.null(p1) && !is.null(before$seen)) meta$progress <- changes_since(p1, before$seen)
+    # the text of each file this turn changed or removed, as it was before:
+    # small, and kept so the author can put a file back later
+    ch <- vapply(meta$files, function(x) x$file, "")
+    old <- lapply(before$files[intersect(ch, names(before$files))], function(x) x$text)
+    old <- old[!vapply(old, is.null, TRUE)]
+    if (length(old)) saveRDS(old, f$restore)
     unlink(f$before)
   }
   write_json_file(meta, f$meta)
@@ -607,7 +637,9 @@ snapshot_files <- function(path, max_text = 5e5, max_total = 2e7) {
   fs <- list.files(path, recursive = TRUE, all.files = FALSE, full.names = TRUE)
   rel <- rel_path(fs, path)
   top <- sub("/.*$", "", rel)
-  keep <- !(top %in% skip_dirs) & !grepl("^report/estimates/", rel) &
+  # raw output, earlier report versions and tidied-away files never change
+  # in a turn that matters here, and can be thousands of files
+  keep <- !(top %in% c(skip_dirs, "archive")) & !grepl("^report/(estimates|old)/", rel) &
     !grepl("(^|/)(\\.git|renv|node_modules)/", rel)
   fs <- fs[keep]; rel <- rel[keep]
   info <- file.info(fs)
@@ -636,7 +668,8 @@ compare_snapshots <- function(before, after) {
         add = length(b$text), del = 0, diff = if (!is.null(b$text)) paste0("+", utils::head(b$text, 200)))
     } else if (is.null(b)) {
       changed[[length(changed) + 1]] <- list(file = f, kind = "removed", add = 0,
-                                             del = length(a$text), diff = character())
+                                             del = length(a$text), diff = character(),
+                                             restore = !is.null(a$text))
     } else if (!identical(a$size, b$size) || !identical(a$mtime, b$mtime)) {
       if (!is.null(a$text) && !is.null(b$text)) {
         if (identical(a$text, b$text)) next
@@ -804,8 +837,12 @@ turn_ui <- function(path, dir, turn, latest = TRUE) {
     else { flush(); body[[length(body) + 1]] <- htmltools::div(class = "th-chat-claude", safe_markdown(strip_summary(strip_job_lines(e$text)))) }
   }
   flush()
-  foot <- turn_footer(meta, turn, latest)
+  # the files whose text before this turn was kept, and so can be put back
+  kept <- if (file.exists(f$restore)) tryCatch(names(readRDS(f$restore)), error = function(e) NULL)
+  foot <- turn_footer(meta, turn, latest, kept = kept)
   htmltools::div(class = paste("th-turn", if (running) "th-turn-running"),
+    if (isTRUE(meta$new_long)) htmltools::div(class = "th-chat-compact",
+      "\u4e0a\u4e00\u6bb5\u5c0d\u8a71\u592a\u9577\u4e86\uff0c\u9019\u53e5\u958b\u4e86\u65b0\u5c0d\u8a71\uff1aClaude \u5f9e status.yaml\u3001plan.md \u548c\u7d00\u9304\u63a5\u7e8c\uff0c\u53e6\u5916\u5e36\u8457\u4e0a\u4e00\u8f2a\u7684\u7d50\u679c\u3002"),
     if (isTRUE(meta$new_phase)) htmltools::div(class = "th-chat-compact",
       "\u9032\u5165\u65b0\u7684\u4e00\u671f\uff0c\u9019\u53e5\u958b\u4e86\u65b0\u5c0d\u8a71\uff1aClaude \u5f9e plan.md\u3001log.md\u3001tests.md \u63a5\u7e8c\uff0c\u4e0d\u8b80\u4e4b\u524d\u7684\u5c0d\u8a71\u3002"),
     htmltools::div(class = "th-chat-user",
@@ -835,7 +872,7 @@ login_hint_ui <- function() {
 }
 
 # Allow buttons sit under the latest turn only: an older refusal is stale.
-turn_footer <- function(meta, turn, latest = TRUE) {
+turn_footer <- function(meta, turn, latest = TRUE, kept = NULL) {
   if (identical(meta$status, "running")) return(NULL)
   st <- meta$status %||% "done"
   line <- paste(c(status_label[[st]] %||% st,
@@ -877,15 +914,21 @@ turn_footer <- function(meta, turn, latest = TRUE) {
         if (isTRUE(prog$next_changed)) htmltools::tags$li("\u4e0b\u4e00\u6b65\u6539\u4e86"))),
     if (length(files)) htmltools::div(class = "th-chat-files",
       htmltools::strong(sprintf("\u6539\u4e86 %d \u500b\u6a94", length(files))),
-      lapply(files, file_diff_ui)))
+      lapply(files, function(x) file_diff_ui(x, turn = if (x$file %in% kept) turn))))
 }
 
-file_diff_ui <- function(x) {
+file_diff_ui <- function(x, turn = NULL) {
   kind <- switch(x$kind, added = "\u65b0\u6a94", removed = "\u522a\u6389", "\u4fee\u6539")
   n <- if (is.na(x$add %||% NA)) "" else sprintf(" +%s \u2212%s", x$add, x$del)
   d <- unlist(x$diff)
+  # a text file this turn changed or removed can be put back as it was
+  can <- !is.null(turn) && !identical(x$kind, "added")
   htmltools::tags$details(class = "th-diff",
-    htmltools::tags$summary(htmltools::code(x$file), " ", kind, n),
+    htmltools::tags$summary(htmltools::code(x$file), " ", kind, n,
+      if (can) htmltools::tags$button(type = "button", class = "btn btn-sm btn-outline-secondary th-restore",
+        onclick = sprintf("event.preventDefault(); Shiny.setInputValue('chat_restore', {turn: %s, file: %s, n: Math.random()}, {priority: 'event'})",
+                          js_quote(turn), js_quote(x$file)),
+        "\u9084\u539f\u6210\u9019\u8f2a\u4e4b\u524d")),
     # built as one string: whitespace between tags would show inside <pre>
     if (length(d)) htmltools::tags$pre(class = "th-raw th-diff-body", htmltools::HTML(paste0(
       '<span class="', vapply(substr(d, 1, 1), function(k) switch(k,
@@ -951,4 +994,53 @@ open_terminal <- function(path, session_id = NULL, claude = find_claude()) {
     ""
   }, error = function(e) conditionMessage(e))
   r
+}
+
+# Put a file back as it was before a turn, from the text treehouse kept
+# then. What is there now is kept first in the chat folder (restored/), so
+# a restore can itself be undone.
+restore_file <- function(path, dir, turn, file) {
+  stopifnot(grepl("^\\d{4}$", turn), !grepl("(^|/)\\.\\.(/|$)", file),
+            !grepl("^(/|[A-Za-z]:)", file))
+  tf <- turn_files(dir, turn)
+  old <- if (file.exists(tf$restore)) readRDS(tf$restore)[[file]]
+         else if (file.exists(tf$before)) readRDS(tf$before)$files[[file]]$text
+  if (is.null(old)) stop("treehouse \u6c92\u6709\u7559\u9019\u500b\u6a94\u7684\u6587\u5b57\u3002", call. = FALSE)
+  target <- file.path(path, file)
+  if (file.exists(target)) {
+    keep <- file.path(dir, "restored", format(Sys.time(), "%Y%m%d-%H%M%S"), file)
+    dir.create(dirname(keep), recursive = TRUE, showWarnings = FALSE)
+    file.copy(target, keep, copy.date = TRUE)
+  }
+  dir.create(dirname(target), recursive = TRUE, showWarnings = FALSE)
+  write_atomic(old, target)
+  invisible(target)
+}
+
+# Past this many tokens of context a conversation is started afresh, or past
+# 60% of the model's window when that is smaller.
+long_chat_tokens <- 150000
+long_chat <- function(st) {
+  win <- as.numeric(st$window %||% 200000)
+  !is.null(st$session_id) && isTRUE((st$context %||% 0) > min(0.6 * win, long_chat_tokens))
+}
+
+# What a new conversation is told about the one before: the last turn's
+# request, result and open question. Hidden from the author like the
+# per-turn reminder.
+handoff_note <- function(dir, long = FALSE) {
+  t <- chat_turns(dir)
+  if (!length(t)) return(character())
+  m <- tryCatch(read_json_file(turn_files(dir, t[length(t)])$meta), error = function(e) list())
+  s <- m$summary %||% list()
+  one <- function(x) { x <- paste(unlist(x), collapse = " "); if (nzchar(x)) substr(x, 1, 600) else NULL }
+  c(paste0("(treehouse: ", if (long) "the last conversation grew too long, so this is a new one"
+           else "this is a new conversation for the next phase",
+           ". Read status.yaml, plan.md and the last 30 lines of log.md first.",
+           " The last turn before it:"),
+    if (!is.null(one(m$prompt))) paste0("- asked: ", one(m$prompt)),
+    if (!is.null(one(s$result))) paste0("- result: ", one(s$result)),
+    if (!is.null(one(s$status))) paste0("- status: ", one(s$status)),
+    if (!is.null(one(s$ask))) paste0("- open question: ", one(s$ask)),
+    ")", "")
 }

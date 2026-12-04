@@ -17,6 +17,6 @@ A named character vector: main, appendix or off (not found).
 \description{
 Looks for the label in paper/*.qmd: as `#label`, `label: label` or an
 image file stem. A file named appendix, or text under an Appendix (or
-附錄) heading, counts as the appendix.
+its Chinese word) heading, counts as the appendix.
 }
 \keyword{internal}

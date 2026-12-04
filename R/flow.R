@@ -178,7 +178,7 @@ step_runs <- function(p, s = flow_steps(p)) {
   dir <- chat_dir(p$path)
   turns <- chat_turns(dir)
   if (!length(turns)) return(out)
-  metas <- lapply(turns, function(t) read_json_file(turn_files(dir, t)$meta))
+  metas <- lapply(turns, function(t) read_json_cached(turn_files(dir, t)$meta))
   steps <- turn_steps(metas, s)
   busy <- chat_running(dir) || jobs_busy(dir)
   g <- p$plan$gates %||% data.frame(gate = character(), state = character())

@@ -1,11 +1,11 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.22.1, for the
-file format of mentor 8.1 to 8.7 (WITHDRAW lines from 8.1.2, the adversarial report from 8.2,
+mentor skills in Claude Code. Version 0.23.0, for the
+file format of mentor 8.1 to 8.11 (WITHDRAW lines from 8.1.2, the adversarial report from 8.2,
 the writing language and returned Word from 8.4, a new conversation per phase from 8.5,
 manuscripts from elsewhere and review rounds from 8.6, rigor, SKIP lines and object cards
-from 8.7).
+from 8.7, archives and tidy from 8.11).
 
 treehouse shows every project on one page: its phase, the 21-day countdown
 of phase 1, the decision point, the five gates and the one next action.
@@ -228,11 +228,20 @@ mentor's `references/files.md` fixes where every project file goes and in
 what form (plan.md's header and gate table, log lines, the report and its
 VERSION, object cards, the draft). treehouse reads those places and
 nothing else. When a project keeps files elsewhere (a report under
-`02_inputs/report/`, gate reports in a drafts folder, dated copies of
-plan.md, images outside `figures/`), the start and log tabs list each
-place and where it belongs, with **請 Claude 整理到標準位置**: Claude lists
-the moves for you to confirm, then copies (never moves or deletes) and logs
-each folder.
+`02_inputs/report/`, gate reports in a drafts folder, images outside
+`figures/`), keeps backup copies (`plan.md.bak_…`, `_backup_r15/`,
+`ROUND16_CHANGES.md`, `CHECKS_v20261204b.md` beside `CHECKS.md`), or lets
+plan.md or tests.md grow past 300 lines, the start and log tabs say
+**這個專案該整理了** and list each item, with **請 Claude 整理**: Claude
+lists the moves for you to confirm, then moves replaced plan and test
+text to `plan-archive.md` and `tests-archive.md` and the rest to
+`archive/<date>/`, deletes nothing, and logs it.
+
+Claude never needs a backup copy: before each turn treehouse keeps the
+text of the project's files, and after it, the old text of each file the
+turn changed. In the chat, every changed or removed file has
+**還原成這輪之前**; what is there now is kept first, so a restore can be
+undone too.
 
 ## Math
 
@@ -299,8 +308,12 @@ the analyses, changes the text, checks it and writes `response.md`.
 ## Running for weeks
 
 treehouse is meant to stay open. It re-reads only the projects whose files
-changed, checks every 30 seconds when no browser is open, and a page whose
-server restarted reloads itself onto the same project and tab. While a
+changed (every 5 seconds; `report/old/`, `report/estimates/` and
+`archive/` are not listed), checks every 30 seconds when no tab is in
+front, draws a part of the page again only when its content changed, and
+a page whose server restarted reloads itself onto the same project and
+tab. Idle, it uses about 2% of one core with its tab in front and under
+1% behind. The chat draws the last 10 turns; older ones on request. While a
 project's files changed in the last 15 seconds, its card says Claude is
 writing and disagreements between files are held back.
 
@@ -415,10 +428,14 @@ What is said there does not show in the panel; the files it changes do.
   settings, and copies of the skills in `~/.claude/skills`.
 - A new phase starts a new conversation: the first message sent after the
   project moves to the next phase does not resume the old session, and
-  Claude picks up from plan.md, log.md and tests.md. A failed gate that
-  sends the project back keeps the conversation. A long conversation
-  costs more each turn, and the files hold what the next phase needs. Turn
-  it off with `set_chat_config(phase_chat = FALSE)`.
+  Claude picks up from status.yaml, plan.md and the end of log.md. A
+  failed gate that sends the project back keeps the conversation. Turn it
+  off with `set_chat_config(phase_chat = FALSE)`.
+- A conversation past 150,000 tokens (or 60% of the model's window)
+  starts afresh on the next message, whatever the phase: past that size
+  Claude follows its own old replies, costs more each turn and finds the
+  point less well. The new one is told, unseen, what the last turn asked,
+  found and left open.
 - The gate steps ask Claude to run mentor-testing in a subagent on Sonnet,
   with the list of files changed since the gate last ran, so a rerun
   checks only what is open.

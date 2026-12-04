@@ -4,8 +4,11 @@
 # from an older mentor version, or a session that did not follow it, keeps
 # some files elsewhere (a report under 02_inputs/report/, gate reports in a
 # drafts folder, dated plan copies), and treehouse shows nothing of them.
-# layout_check() finds those places; the project page lists them with a
-# button that asks Claude to copy them into place (never move or delete).
+# layout_check() finds those places, and also what makes a project hard to
+# read: backup copies, and plan.md or tests.md grown long with replaced
+# text. The project page lists them with a button that asks Claude to tidy
+# (files.md: Current and history): move into place or into archive/,
+# never delete.
 
 # What treehouse reads, as mentor's references/files.md names it. The tests
 # check this list against that file when it is at hand.
@@ -65,9 +68,22 @@ layout_check <- function(path, max_files = 20000L) {
   ms <- grepl("(^|/)[0-9]*_?manuscripts?/", f, ignore.case = TRUE) & !grepl("^(source|paper)/", f)
   add("source", ms, function(x) sub("^(.*?manuscripts?)/.*$", "\\1/", x, ignore.case = TRUE), "source/")
   # dated copies of plan.md
-  pc <- grepl("^plan\\.md\\..+$|^plan[-_][^/]+\\.md$", f)
-  add("copies", pc, function(x) "plan.md \u7684\u526f\u672c",
-      "\u4e0d\u7559\u526f\u672c\uff1a\u6b77\u53f2\u8a18\u5728 log.md\uff1b\u8981\u7559\u5c31\u653e notes/old/")
+  pc <- grepl("^plan\\.md\\..+$|^plan[-_][^/]+\\.md$", f) & !grepl("^plan-archive\\.md$", f)
+  add("copies", pc, function(x) "plan.md \u7684\u526f\u672c", copies_should)
+  # other backup copies: .bak files, backup folders, per-round change
+  # notes, dated copies of a file (CHECKS_v20261204b.md)
+  # (a dated name counts only when the undated file sits beside it)
+  undated <- file.path(dirname(f), sub("_v?20[0-9]{6}[a-z]?(?=(\\.[A-Za-z]+)?$)", "", basename(f), perl = TRUE))
+  undated <- sub("^\\./", "", undated)
+  bk <- !pc & !rep & !dr & !ms & !gate & !grepl("^(report/old|archive)/", f) & (
+    grepl("\\.bak([_.-]|$)", basename(f)) |
+    grepl("(^|/)_?backups?[^/]*/", f, ignore.case = TRUE) |
+    grepl("^ROUND[0-9]+_CHANGES\\.md$", basename(f), ignore.case = TRUE) |
+    (undated != f & undated %in% f))
+  add("copies", bk, function(x) {
+    b <- sub("^(.*?/?_?backups?[^/]*)/.*$", "\\1/", x, ignore.case = TRUE)
+    ifelse(b != x, b, paste0(ifelse(dirname(x) == ".", "", paste0(dirname(x), "/")), "\u526f\u672c"))
+  }, copies_should)
   # images outside figures/
   img <- grepl("\\.(png|jpe?g|svg|gif)$", f, ignore.case = TRUE) & !grepl(layout_img_ok, f) & !dr &
     !grepl("(^|/)[0-9]*_?drafts?/", f, ignore.case = TRUE)
@@ -79,17 +95,34 @@ layout_check <- function(path, max_files = 20000L) {
     rows[[length(rows) + 1]] <- data.frame(kind = "version", where = "report/", n = 0L,
       files = "", should = "report/VERSION\uff08\u7b2c\u4e00\u884c\u5beb\u7248\u672c\uff0c\u4f8b\u5982 v1.2\uff09",
       stringsAsFactors = FALSE)
+  # working files grown long with replaced text
+  for (w in c("plan.md", "tests.md")) {
+    fw <- file.path(path, w)
+    n <- if (file.exists(fw)) length(read_lines_utf8(fw)) else 0L
+    if (n > tidy_lines)
+      rows[[length(rows) + 1]] <- data.frame(kind = "long", where = w, n = 0L,
+        files = sprintf("%d \u884c", n),
+        should = paste0("\u53ea\u7559\u73fe\u6cc1\uff0c\u88ab\u53d6\u4ee3\u7684\u642c\u5230 ", sub("\\.md$", "-archive.md", w)),
+        stringsAsFactors = FALSE)
+  }
   if (!length(rows)) return(empty)
   do.call(rbind, rows)
 }
 
+tidy_lines <- 300L
+copies_should <- paste0("archive/<\u65e5\u671f>/\uff08\u4e0d\u7559\u526f\u672c\uff1atreehouse ",
+  "\u6bcf\u4e00\u8f2a\u524d\u90fd\u5b58\u4e86\u539f\u6a23\uff0c\u53ef\u4ee5\u5f9e\u5c0d\u8a71\u88e1\u9084\u539f\uff09")
+
 # the request that asks Claude to put the files in place
 layout_prompt <- function(lc) {
   lines <- sprintf("- %s\uff08%s\uff09\u2192 %s", lc$where,
-                   ifelse(lc$n > 0, paste0(lc$n, " \u500b\u6a94\uff0c\u4f8b\u5982 ", lc$files), "\u7f3a"), lc$should)
-  paste0("\u7167 mentor \u7684 references/files.md \u6700\u5f8c\u4e00\u7bc0\u300cMoving an old project\u300d\u6574\u7406\u9019\u500b\u5c08\u6848\u7684\u6a94\u6848\u4f4d\u7f6e\u3002",
-         "\u5148\u5217\u4e00\u5f35\u5c0d\u7167\u8868\u7d66\u6211\u78ba\u8a8d\uff08\u73fe\u5728\u5728\u54ea\u3001\u8981\u653e\u54ea\uff09\uff1b\u6211\u78ba\u8a8d\u5f8c\u53ea\u8907\u88fd\uff0c\u4e0d\u79fb\u52d5\u3001\u4e0d\u522a\u9664\uff0c",
-         "\u6bcf\u500b\u8cc7\u6599\u593e\u5728 log.md \u8a18\u4e00\u884c CHANGE\uff08part \u662f files\uff09\u3002treehouse \u627e\u5230\u7684\uff1a\n",
+                   ifelse(lc$n > 0, paste0(lc$n, " \u500b\u6a94\uff0c\u4f8b\u5982 ", lc$files),
+                                         ifelse(nzchar(lc$files), lc$files, "\u7f3a")), lc$should)
+  paste0("\u7167 mentor \u7684 references/files.md\uff08Current and history \u7684 Tidy\uff0c\u548c Moving an old project\uff09\u6574\u7406\u9019\u500b\u5c08\u6848\u3002",
+         "\u5148\u5217\u4e00\u5f35\u5c0d\u7167\u8868\u7d66\u6211\u78ba\u8a8d\uff08\u5f9e\u54ea\u3001\u642c\u5230\u54ea\u3001\u70ba\u4ec0\u9ebc\uff09\uff1b\u6211\u78ba\u8a8d\u5f8c\u624d\u642c\uff0c\u4ec0\u9ebc\u90fd\u4e0d\u522a\u3002",
+         "plan.md \u548c tests.md \u53ea\u7559\u73fe\u6cc1\uff0c\u88ab\u53d6\u4ee3\u7684\u642c\u5230 plan-archive.md \u6216 tests-archive.md\uff1b",
+         "\u526f\u672c\u3001\u5099\u4efd\u8cc7\u6599\u593e\u548c\u820a\u7d50\u69cb\u7684\u8cc7\u6599\u593e\u642c\u5230 archive/<\u4eca\u5929\u65e5\u671f>/\uff0c\u4fdd\u7559\u539f\u672c\u7684\u8def\u5f91\u3002",
+         "\u5728 log.md \u8a18\u4e00\u884c CHANGE\uff08part \u662f files\uff09\u3002treehouse \u627e\u5230\u7684\uff1a\n",
          paste(lines, collapse = "\n"))
 }
 
@@ -97,18 +130,19 @@ layout_prompt <- function(lc) {
 layout_ui <- function(lc, busy = FALSE) {
   if (is.null(lc) || !nrow(lc)) return(NULL)
   kitDesign::kit_callout(
-    htmltools::strong(sprintf("\u6709 %d \u8655\u6a94\u6848\u653e\u5728 treehouse \u8b80\u4e0d\u5230\u7684\u5730\u65b9", nrow(lc))),
+    htmltools::strong(sprintf("\u9019\u500b\u5c08\u6848\u8a72\u6574\u7406\u4e86\uff08%d \u8655\uff09", nrow(lc))),
     htmltools::p(class = "kit-hint",
-      "mentor \u5beb\u6a94\u7684\u4f4d\u7f6e\u548c treehouse \u8b80\u7684\u4f4d\u7f6e\u4ee5 mentor \u7684 references/files.md \u70ba\u6e96\u3002\u4e0b\u9762\u9019\u4e9b\u653e\u5728\u5225\u7684\u5730\u65b9\uff0c\u9019\u88e1\u770b\u4e0d\u5230\u3002"),
+      "\u653e\u932f\u4f4d\u7f6e\u7684\u6a94 treehouse \u770b\u4e0d\u5230\uff1b\u526f\u672c\u548c\u592a\u9577\u7684 plan.md\u3001tests.md \u6703\u8b93 Claude \u548c\u4f60\u90fd\u6293\u4e0d\u5230\u91cd\u9ede\u3002"),
     htmltools::tags$ul(lapply(seq_len(nrow(lc)), function(i) htmltools::tags$li(
       htmltools::code(lc$where[i]),
-      if (lc$n[i] > 0) sprintf("\uff08%d \u500b\uff0c\u4f8b\u5982 %s\uff09", lc$n[i], lc$files[i]),
+      if (lc$n[i] > 0) sprintf("\uff08%d \u500b\uff0c\u4f8b\u5982 %s\uff09", lc$n[i], lc$files[i])
+      else if (nzchar(lc$files[i])) paste0("\uff08", lc$files[i], "\uff09"),
       " \u2192 ", lc$should[i]))),
     if (!busy) htmltools::tags$button(type = "button", class = "btn btn-sm btn-warning th-step-btn",
       `data-prompt` = layout_prompt(lc), `data-step` = "",
-      "\u8acb Claude \u6574\u7406\u5230\u6a19\u6e96\u4f4d\u7f6e"),
+      "\u8acb Claude \u6574\u7406"),
     htmltools::p(class = "kit-hint",
-      "Claude \u6703\u5148\u5217\u5c0d\u7167\u8868\u554f\u4f60\uff0c\u53ea\u8907\u88fd\u4e0d\u79fb\u52d5\uff0c\u820a\u8cc7\u6599\u593e\u4fdd\u7559\u3002"))
+      "Claude \u6703\u5148\u5217\u5c0d\u7167\u8868\u554f\u4f60\uff0c\u4f60\u540c\u610f\u624d\u642c\uff1b\u642c\u5230 archive/\uff0c\u4ec0\u9ebc\u90fd\u4e0d\u522a\u3002"))
 }
 
 # the request that asks Claude to write the symbols as LaTeX

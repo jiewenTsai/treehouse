@@ -4,7 +4,7 @@
 \alias{run_app}
 \title{Run treehouse}
 \usage{
-run_app(poll_ms = 2000, launch.browser = interactive(), port = NULL)
+run_app(poll_ms = 5000, launch.browser = interactive(), port = NULL)
 }
 \arguments{
 \item{poll_ms}{How often to check the files, in milliseconds.}

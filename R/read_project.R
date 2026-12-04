@@ -96,6 +96,19 @@ latest_mtime <- function(path) {
   max(file.mtime(f))
 }
 
+# The files a change in which is shown. report/estimates (raw replicate
+# output) and report/old (earlier versions) can hold thousands of files and
+# are never shown, so they are not listed at all.
+tracked_files <- function(p) {
+  r <- file.path(p, "report")
+  top <- list.files(r, full.names = TRUE)
+  sub <- top[dir.exists(top)]
+  sub <- sub[!basename(sub) %in% c("estimates", "old")]
+  c(top[!dir.exists(top)],
+    list.files(c(sub, file.path(p, c("paper", "figures", "source", "reviews"))),
+               recursive = TRUE, full.names = TRUE))
+}
+
 #' Signature of a project's files, for polling
 #' @param paths Project folders.
 #' @keywords internal
@@ -103,11 +116,8 @@ files_signature <- function(paths) {
   f <- unlist(lapply(paths, function(p) {
     c(file.path(p, c("plan.md", "log.md", "tests.md", "status.yaml",
                      "reviewer-notes.md", "author-notes.md", "placement.yaml")),
-      list.files(file.path(p, c("report", "paper", "figures", "source", "reviews")),
-                 recursive = TRUE, full.names = TRUE))
+      tracked_files(p))
   }))
-  # raw replicate output can be thousands of files and is never shown
-  f <- f[!grepl("/report/estimates/", f)]
   f <- f[file.exists(f)]
   if (!length(f)) return("")
   # size as well as mtime, and mtime to the microsecond: two writes within

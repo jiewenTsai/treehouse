@@ -190,12 +190,14 @@ jobs_check <- function() {
 jobs_loop <- function() {
   if (isTRUE(th_state$jobs_loop)) return(invisible())
   th_state$jobs_loop <- TRUE
-  tick <- function() {
+  # Shiny's own timer, not later::later(): Shiny takes a pending later()
+  # delay, given in seconds, as milliseconds, and would then wake every few
+  # milliseconds for as long as the app runs (about 8% of a core)
+  shiny::observe({
+    shiny::invalidateLater(10000, session = NULL)
     tryCatch(jobs_check(), error = function(e) NULL)
     tryCatch(auto_check(), error = function(e) NULL)
-    later::later(tick, 10)
-  }
-  later::later(tick, 2)
+  }, domain = NULL)
   invisible()
 }
 

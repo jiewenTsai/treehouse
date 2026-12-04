@@ -53,3 +53,24 @@ test_that("treehouse reads what mentor's files.md writes", {
   expect_equal(c1$kind, "equation"); expect_equal(c1$leaf, "2a")
   expect_equal(c1$source, "report/bias.csv")
 })
+
+test_that("backup copies and long working files ask for a tidy", {
+  path <- withr::local_tempdir()
+  mk <- function(f, n = 1) { dir.create(dirname(file.path(path, f)), recursive = TRUE, showWarnings = FALSE)
+                             writeLines(rep("x", n), file.path(path, f)) }
+  for (f in c("plan.md", "report/VERSION", "report/CHECKS.md", "report/CHECKS_v20261204b.md",
+              "report/check_v7_20261204.R", "paper/main.qmd", "paper/_backup_r15/main.qmd",
+              "paper/ROUND16_CHANGES.md", "analysis/run.R.bak")) mk(f)
+  mk("tests.md", 400)
+  lc <- layout_check(path)
+  expect_true(all(c("copies", "long") %in% lc$kind))
+  expect_true("paper/_backup_r15/" %in% lc$where)
+  cp <- paste(lc$files[lc$kind == "copies"], collapse = " ")
+  expect_match(cp, "CHECKS_v20261204b.md", fixed = TRUE)
+  expect_match(cp, "ROUND16_CHANGES.md", fixed = TRUE)
+  expect_false(grepl("check_v7_20261204.R", cp, fixed = TRUE))  # a dated script, not a copy
+  expect_equal(lc$where[lc$kind == "long"], "tests.md")
+  p <- layout_prompt(lc)
+  expect_match(p, "archive/", fixed = TRUE)
+  expect_match(p, "400", fixed = TRUE)
+})

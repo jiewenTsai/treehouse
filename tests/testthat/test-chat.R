@@ -93,6 +93,12 @@ test_that("a turn runs, is recorded, and reports what changed", {
   expect_true(any(vapply(m$files, function(f) f$file == "log.md" && f$add == 1, TRUE)))
   expect_equal(m$progress$new_log, 1)
   expect_false(file.exists(turn_files(dir, t1)$before))
+  # log.md's text before the turn is kept, and putting it back undoes the line
+  expect_true("log.md" %in% names(readRDS(turn_files(dir, t1)$restore)))
+  log_now <- readLines(file.path(s$proj, "log.md"), encoding = "UTF-8")
+  restore_file(s$proj, dir, t1, "log.md")
+  expect_equal(length(readLines(file.path(s$proj, "log.md"), encoding = "UTF-8")), length(log_now) - 1)
+  writeLines(log_now, file.path(s$proj, "log.md"), useBytes = TRUE)
   st <- chat_state(dir)
   expect_equal(st$session_id, "sess-1")
   expect_equal(st$context, 1015)
@@ -148,6 +154,16 @@ test_that("a turn runs, is recorded, and reports what changed", {
   expect_false(isTRUE(read_json_file(turn_files(dir, t5)$meta)$new_phase))
   expect_true("--resume" %in% readLines(file.path(s$proj, "fake-args.txt")))
   set_chat_config(phase_chat = TRUE)
+  # a conversation grown long starts afresh, told about the last turn
+  st <- chat_state(dir); st$context <- 170000; st$window <- 1e6
+  write_json_file(st, file.path(dir, "chat.json"))
+  t7 <- chat_send(s$proj, "go on")
+  wait_turn(s$proj)
+  expect_true(isTRUE(read_json_file(turn_files(dir, t7)$meta)$new_long))
+  expect_false("--resume" %in% readLines(file.path(s$proj, "fake-args.txt")))
+  stdin <- readLines(sub("\\.prompt\\.txt$", ".stdin.txt", turn_files(dir, t7)$prompt), encoding = "UTF-8")
+  expect_true(any(grepl("too long", stdin, fixed = TRUE)))
+  expect_true(any(grepl("again", stdin, fixed = TRUE)))
 
   # a new phase whose claude fails to start keeps the old conversation
   st <- chat_state(dir); st$phase <- "start"; st$session_id <- "sess-keep"
@@ -317,4 +333,48 @@ test_that("a literature folder above the project can be read", {
   expect_true(any(grepl("literature folder outside", a, fixed = TRUE)))
   expect_length(chat_read_dirs(file.path(root, "literature")), 0)
   expect_false(any(grepl("literature folder outside", chat_args(chat_defaults), fixed = TRUE)))
+})
+
+test_that("a file is put back as it was before a turn, and what was there is kept", {
+  path <- withr::local_tempdir(); dir <- withr::local_tempdir()
+  dir.create(file.path(dir, "runs"))
+  writeLines(c("old 1", "old 2"), file.path(path, "plan.md"))
+  saveRDS(list(files = snapshot_files(path)), turn_files(dir, "0003")$before)
+  writeLines("new", file.path(path, "plan.md"))
+  restore_file(path, dir, "0003", "plan.md")
+  expect_equal(readLines(file.path(path, "plan.md")), c("old 1", "old 2"))
+  kept <- list.files(file.path(dir, "restored"), recursive = TRUE, full.names = TRUE)
+  expect_equal(readLines(kept), "new")
+  expect_error(restore_file(path, dir, "0003", "../x.md"))
+  expect_error(restore_file(path, dir, "0003", "missing.md"))
+  # after the turn ends only the changed files' text is kept, in restore.rds
+  unlink(turn_files(dir, "0003")$before)
+  saveRDS(list(plan.md = "kept"), turn_files(dir, "0003")$restore)
+  restore_file(path, dir, "0003", "plan.md")
+  expect_equal(readLines(file.path(path, "plan.md")), "kept")
+  d <- compare_snapshots(list(a.md = list(size = 1, mtime = "t", text = "x")), list())
+  expect_true(d[[1]]$restore)
+  m <- list(status = "done", files = list(list(file = "plan.md", kind = "modified", add = 1, del = 1,
+    diff = c("-a", "+b"))))
+  expect_match(as.character(turn_footer(m, "0003", kept = "plan.md")), "chat_restore", fixed = TRUE)
+  expect_false(grepl("chat_restore", as.character(turn_footer(m, "0003")), fixed = TRUE))
+  expect_match(as.character(file_diff_ui(list(file = "plan.md", kind = "modified", add = 1, del = 1,
+    diff = c("-a", "+b")), turn = "0003")), "chat_restore", fixed = TRUE)
+  expect_false(grepl("chat_restore", as.character(file_diff_ui(list(file = "plan.md",
+    kind = "added", add = 1, del = 0, diff = "+b"), turn = "0003")), fixed = TRUE))
+})
+
+test_that("a long conversation starts afresh with a note on the last turn", {
+  expect_false(long_chat(list(session_id = NULL, context = 9e5)))
+  expect_false(long_chat(list(session_id = "s", context = 100000, window = 1e6)))
+  expect_true(long_chat(list(session_id = "s", context = 160000, window = 1e6)))
+  expect_true(long_chat(list(session_id = "s", context = 130000, window = 200000)))
+  dir <- withr::local_tempdir(); dir.create(file.path(dir, "runs"))
+  write_json_file(list(prompt = "run Gate 5", summary = list(result = "Gate 5 fails on two items",
+    ask = "Which archive?")), turn_files(dir, "0007")$meta)
+  h <- handoff_note(dir, long = TRUE)
+  expect_match(h[1], "too long", fixed = TRUE)
+  expect_true(any(grepl("run Gate 5", h, fixed = TRUE)))
+  expect_true(any(grepl("Which archive?", h, fixed = TRUE)))
+  expect_length(handoff_note(withr::local_tempdir()), 0)
 })

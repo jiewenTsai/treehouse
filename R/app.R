@@ -7,7 +7,7 @@
 #' @param launch.browser Passed to [shiny::runApp()].
 #' @param port Port, or NULL for a random one.
 #' @export
-run_app <- function(poll_ms = 2000, launch.browser = interactive(),
+run_app <- function(poll_ms = 5000, launch.browser = interactive(),
                     port = NULL) {
   if (!is.null(port) && !port_free(port))
     stop("Port ", port, " is in use: treehouse may already be running at http://127.0.0.1:",
@@ -20,7 +20,7 @@ run_app <- function(poll_ms = 2000, launch.browser = interactive(),
 #' The treehouse Shiny app object
 #' @inheritParams run_app
 #' @export
-treehouse_app <- function(poll_ms = 2000) {
+treehouse_app <- function(poll_ms = 5000) {
   shiny::shinyApp(app_ui, app_server(poll_ms))
 }
 
@@ -38,14 +38,15 @@ th_state$sessions <- 0L
 th_state$cache <- list()       # path -> list(sig, day, project)
 th_state$last_sig <- ""
 th_state$last_check <- Sys.time() - 3600
+th_state$visible <- new.env(parent = emptyenv())   # session token -> in front
 
 # a project is "being written" while one of its files changed in the last
 # quiet_secs seconds: Claude is in the middle of a turn
 quiet_secs <- 15
 
 poll_signature <- function() {
-  # with no browser open, check every 30 seconds instead of every interval
-  if (th_state$sessions == 0L &&
+  # with no browser tab in front, check every 30 seconds instead
+  if ((th_state$sessions == 0L || !any_visible()) &&
       difftime(Sys.time(), th_state$last_check, units = "secs") < 30)
     return(th_state$last_sig)
   th_state$last_check <- Sys.time()
@@ -144,6 +145,7 @@ app_ui <- function(request) {
     htmltools::tags$style(htmltools::HTML(app_css)),
     htmltools::tags$style(htmltools::HTML(theme_css())),
     htmltools::tags$script(htmltools::HTML(reconnect_js)),
+    htmltools::tags$script(htmltools::HTML(visible_js)),
     htmltools::tags$script(htmltools::HTML(folder_js)),
     htmltools::tags$script(htmltools::HTML(flow_js)),
     math_head(),
@@ -277,6 +279,27 @@ manage_ui <- function(nm) {
 # When the connection drops and Shiny cannot resume the old session (the
 # server restarted, say after a reboot), wait until the server answers again
 # and reload the page; the address keeps the project and tab.
+# Whether this tab is in front. A tab in the background checks every 30
+# seconds instead of every few; coming back refreshes it at once. Claude's
+# runs, jobs and notices do not depend on this.
+visible_js <- "
+(function(){
+  function send(){ if (window.Shiny && Shiny.setInputValue) Shiny.setInputValue('th_visible', !document.hidden); }
+  document.addEventListener('visibilitychange', send);
+  $(document).on('shiny:connected', send);
+})();
+"
+hidden_ms <- 30000
+
+# how long to wait before a timer looks again: ms while the tab is in front
+tick_ms <- function(input, ms) if (isFALSE(input$th_visible)) max(ms, hidden_ms) else ms
+
+# whether any open tab is in front
+any_visible <- function() {
+  v <- as.list(th_state$visible)
+  !length(v) || any(unlist(v))
+}
+
 reconnect_js <- "
 (function(){
   var timer = null;
@@ -309,7 +332,13 @@ app_server <- function(poll_ms) {
     viewing <- new.env()
     viewing$name <- NULL
     viewing$project <- NULL
+    shiny::observe({
+      v <- input$th_visible
+      if (!is.null(v)) assign(session$token, isTRUE(v), envir = th_state$visible)
+    })
     session$onSessionEnded(function() {
+      if (exists(session$token, envir = th_state$visible, inherits = FALSE))
+        rm(list = session$token, envir = th_state$visible)
       th_state$sessions <- max(0L, th_state$sessions - 1L)
       if (!is.null(viewing$name)) mark_seen(viewing$name, viewing$project)
     })
@@ -573,7 +602,7 @@ app_server <- function(poll_ms) {
     # are drawn again only when that changes
     step_state <- shiny::reactiveVal(NULL)
     shiny::observe({
-      shiny::invalidateLater(2000)
+      shiny::invalidateLater(tick_ms(input, 2000))
       p <- cur(); shiny::req(p$state %in% c("ok", "not started"))
       if (identical(p$state, "ok")) chat_check(p$path)
       step_state(tryCatch(list(runs = step_runs(p),

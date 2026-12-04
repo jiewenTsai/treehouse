@@ -4,7 +4,7 @@
 \alias{treehouse_app}
 \title{The treehouse Shiny app object}
 \usage{
-treehouse_app(poll_ms = 2000)
+treehouse_app(poll_ms = 5000)
 }
 \arguments{
 \item{poll_ms}{How often to check the files, in milliseconds.}

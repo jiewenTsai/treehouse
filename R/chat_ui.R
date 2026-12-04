@@ -104,17 +104,21 @@ chat_server <- function(input, output, session, cur) {
 
   # what is going on: checked every second while Claude works, and every
   # five seconds otherwise (a turn may start in another browser tab)
-  state <- shiny::reactive({
+  state_now <- shiny::reactive({
     shiny::req(isTRUE(input$chat_open))
     bump()
     p <- cur()
     dir <- chat_dir(p$path)
     running <- chat_check(p$path)
-    shiny::invalidateLater(if (running) 1000 else 5000)
+    shiny::invalidateLater(tick_ms(input, if (running) 1000 else 5000))
     turns <- chat_turns(dir)
     list(path = p$path, dir = dir, running = running, turns = turns,
-         chat = chat_state(dir))
+         chat = chat_state(dir), jobs = job_list(dir))
   })
+  # what depends on it is drawn again only when something changed: a
+  # redraw makes the page send the state of every output back
+  state_kept <- keep_if_changed(state_now)
+  state <- shiny::reactive({ s <- state_kept(); shiny::req(s); s })
   shiny::observe({
     s <- state()
     done <- if (s$running) utils::head(s$turns, -1) else s$turns
@@ -169,7 +173,7 @@ chat_server <- function(input, output, session, cur) {
   output$chat_fab_state <- shiny::renderUI({
     p <- cur()
     run <- chat_running(chat_dir(p$path))
-    shiny::invalidateLater(if (run) 1500 else 4000)
+    shiny::invalidateLater(tick_ms(input, if (run) 1500 else 4000))
     if (shiny::isolate(was_running()) && !run && !isTRUE(shiny::isolate(input$chat_open))) answered(TRUE)
     was_running(run)
     if (run) htmltools::span(class = "th-fab-busy", " \u00b7 \u505a\u4e2d\u2026")
@@ -180,15 +184,14 @@ chat_server <- function(input, output, session, cur) {
 
   output$chat_cost <- shiny::renderUI({
     s <- state(); st <- s$chat
-    win <- as.numeric(st$window %||% 200000)
-    long <- isTRUE((st$context %||% 0) > 0.6 * win)
+    long <- long_chat(st)
     htmltools::span(class = "kit-hint",
       if (!is.null(st$session_id)) paste0(
         "\u9019\u6bb5\u5c0d\u8a71 ", st$turns %||% 0, " \u8f2a \u00b7 \u7d2f\u8a08 ", fmt_usd(st$cost_total %||% 0),
         NULL)
       else "\u65b0\u5c0d\u8a71",
       if (long) htmltools::span(class = "th-firstprob",
-        " \u00b7 \u5c0d\u8a71\u5f88\u9577\u4e86\uff0c\u5efa\u8b70\u958b\u65b0\u5c0d\u8a71"))
+        " \u00b7 \u5c0d\u8a71\u5f88\u9577\u4e86\uff0c\u4e0b\u4e00\u53e5\u6703\u81ea\u52d5\u958b\u65b0\u5c0d\u8a71"))
   })
 
   # model, effort and how full the context is
@@ -215,16 +218,24 @@ chat_server <- function(input, output, session, cur) {
       usage_line(read_usage()))
   })
 
+  # the last few turns are drawn; older ones on request (each turn can be
+  # tens of KB, and the whole history is drawn again when a turn ends)
+  hist_n <- shiny::reactiveVal(10L)
+  shiny::observeEvent(input$chat_more, hist_n(hist_n() + 20L))
   output$chat_history <- shiny::renderUI({
     hist_key()
+    n <- hist_n()
     s <- shiny::isolate(state())
     done <- if (s$running) utils::head(s$turns, -1) else s$turns
     if (!length(done)) return(htmltools::p(class = "kit-hint",
       "\u9084\u6c92\u6709\u5c0d\u8a71\u3002Claude \u5728\u9019\u500b\u5c08\u6848\u7684\u8cc7\u6599\u593e\u88e1\u5de5\u4f5c\uff0c\u7528\u7684\u662f mentor\u3002"))
-    shown <- utils::tail(done, 30)
+    shown <- utils::tail(done, n)
     htmltools::tagList(
       if (length(done) > length(shown)) htmltools::p(class = "kit-hint",
-        sprintf("\u53ea\u986f\u793a\u6700\u8fd1 %d \u8f2a\u3002", length(shown))),
+        sprintf("\u986f\u793a\u6700\u8fd1 %d \u8f2a\uff0c\u5171 %d \u8f2a\u3002", length(shown), length(done)), " ",
+        htmltools::tags$button(type = "button", class = "btn btn-sm btn-outline-secondary",
+          onclick = "Shiny.setInputValue('chat_more', Math.random(), {priority: 'event'})",
+          "\u518d\u986f\u793a\u66f4\u65e9\u7684 20 \u8f2a")),
       lapply(shown, function(t) turn_ui(s$path, s$dir, t,
         latest = !s$running && identical(t, s$turns[length(s$turns)]))))
   })
@@ -287,6 +298,32 @@ chat_server <- function(input, output, session, cur) {
     send(paste0("\u525b\u624d\u88ab\u64cb\u4e0b\u7684\u300c", d$what,
                 "\u300d\u9019\u4e00\u6b21\u5141\u8a31\u4e86\u3002\u8acb\u628a\u540c\u4e00\u6bb5\u6307\u4ee4\u539f\u6a23\u518d\u9001\u4e00\u6b21\uff0c\u63a5\u8457\u505a\u525b\u624d\u7684\u4e8b\uff1b\u5982\u679c\u9084\u662f\u88ab\u64cb\uff0c\u6539\u7528 Edit\u3001Write \u6216 R \u8173\u672c\uff0c\u4e0d\u8981\u8acb\u6211\u81ea\u5df1\u5728\u7d42\u7aef\u6a5f\u8dd1\u3002"),
          extra = unlist(d$rule))
+  })
+
+  # put a file back as it was before a turn
+  restore_req <- shiny::reactiveVal(NULL)
+  shiny::observeEvent(input$chat_restore, {
+    if (!chat_ok) return(notify("\u5c0d\u8a71\u53ea\u80fd\u5f9e\u672c\u6a5f\u958b\u3002", "error"))
+    if (state()$running) return(notify("Claude \u9084\u5728\u505a\uff0c\u7b49\u9019\u4e00\u8f2a\u7d50\u675f\u518d\u9084\u539f\u3002", "warning"))
+    a <- input$chat_restore
+    restore_req(a)
+    shiny::showModal(shiny::modalDialog(
+      title = "\u9084\u539f\u6a94\u6848",
+      htmltools::p("\u628a ", htmltools::code(a$file), " \u9084\u539f\u6210\u7b2c ",
+                   as.integer(a$turn), " \u8f2a\u4e4b\u524d\u7684\u5167\u5bb9\uff1f"),
+      htmltools::p(class = "kit-hint", "\u73fe\u5728\u7684\u5167\u5bb9\u6703\u5148\u53e6\u5b58\u4e00\u4efd\uff0c\u9084\u539f\u932f\u4e86\u4e5f\u80fd\u6551\u56de\u4f86\u3002"),
+      footer = htmltools::tagList(shiny::modalButton("\u53d6\u6d88"),
+        shiny::actionButton("chat_restore_ok", "\u9084\u539f", class = "btn-warning")),
+      easyClose = TRUE))
+  })
+  shiny::observeEvent(input$chat_restore_ok, {
+    shiny::removeModal()
+    a <- restore_req(); s <- state()
+    if (is.null(a)) return()
+    r <- tryCatch(restore_file(s$path, s$dir, a$turn, a$file), error = function(e) e)
+    if (inherits(r, "error")) notify(conditionMessage(r), "error")
+    else notify(paste0(a$file, " \u5df2\u9084\u539f\u6210\u7b2c ", as.integer(a$turn), " \u8f2a\u4e4b\u524d\u7684\u5167\u5bb9\u3002"))
+    restore_req(NULL)
   })
 
   # long runs handed to treehouse
@@ -382,15 +419,19 @@ chat_server <- function(input, output, session, cur) {
 
   # Remote Control: the chat opens remotely and this panel locks
   remote_bump <- shiny::reactiveVal(0)
-  output$chat_remote <- shiny::renderUI({
-    remote_bump(); shiny::invalidateLater(5000)
+  remote_now <- shiny::reactive({
+    remote_bump(); shiny::invalidateLater(tick_ms(input, 5000))
     p <- cur(); shiny::req(!identical(p$state, "missing"))
     dir <- chat_dir(p$path)
-    if (!remote_active(dir)) return(NULL)
-    if (!chat_ok) return(remote_ui(remote_get(dir), remote_get(dir)$url))
+    if (!remote_active(dir)) return("")
+    if (!chat_ok) return(as.character(remote_ui(remote_get(dir), remote_get(dir)$url)))
     url <- tryCatch(remote_url(dir, cfg()), error = function(e) NULL)
     tryCatch(remote_alive(dir, cfg()), error = function(e) NA)
-    remote_ui(remote_get(dir), url)
+    as.character(remote_ui(remote_get(dir), url))
+  })
+  remote_kept <- keep_if_changed(remote_now)
+  output$chat_remote <- shiny::renderUI({
+    x <- remote_kept(); if (length(x) && nzchar(x)) htmltools::HTML(x)
   })
   shiny::observeEvent(input$chat_remote_start, {
     if (!chat_ok) return(notify("\u5c0d\u8a71\u53ea\u80fd\u5f9e\u672c\u6a5f\u958b\u3002", "error"))
@@ -469,4 +510,15 @@ mentor_note_ui <- function(found) {
     htmltools::code("treehouse::treehouse_install_mentor()"), " \u5b89\u88dd\u3002"))
   htmltools::div(htmltools::tags$b("mentor\uff1a"), htmltools::code(found[["path"]]),
     if (found[["kind"]] == "plugin") "\uff08\u5916\u639b\uff09" else "\uff08skill \u8cc7\u6599\u593e\uff09")
+}
+
+# A reactive value that follows r() but changes only when r()'s value
+# does, so outputs that read it are not drawn again for nothing.
+keep_if_changed <- function(r) {
+  v <- shiny::reactiveVal(NULL)
+  shiny::observe({
+    x <- r()
+    if (!identical(x, shiny::isolate(v()))) v(x)
+  })
+  v
 }
