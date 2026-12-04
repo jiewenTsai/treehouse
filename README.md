@@ -1,7 +1,7 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.22.0, for the
+mentor skills in Claude Code. Version 0.22.1, for the
 file format of mentor 8.1 to 8.7 (WITHDRAW lines from 8.1.2, the adversarial report from 8.2,
 the writing language and returned Word from 8.4, a new conversation per phase from 8.5,
 manuscripts from elsewhere and review rounds from 8.6, rigor, SKIP lines and object cards
