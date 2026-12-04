@@ -404,9 +404,11 @@ chat_send <- function(path, prompt, extra = character(), cfg = chat_config(),
   turn <- sprintf("%04d", if (length(turns)) as.integer(max(turns)) + 1L else 1L)
   f <- turn_files(dir, turn)
   writeLines(enc2utf8(prompt), f$prompt, useBytes = TRUE)
-  saveRDS(list(files = snapshot_files(path),
+  # files unchanged since the last snapshot keep the text already read;
+  # not compressed, since the file lives only until the turn ends
+  saveRDS(list(files = snapshot_files(path, prev = snap_cache[[path]]),
                seen = if (!is.null(p0) && identical(p0$state, "ok")) seen_snapshot(p0)),
-          f$before)
+          f$before, compress = FALSE)
   meta <- list(turn = turn, prompt = prompt, extra = as.list(extra),
                started = format(Sys.time(), "%Y-%m-%d %H:%M:%S"),
                status = "running", session_in = st$session_id,
@@ -500,7 +502,9 @@ chat_finish <- function(path, dir, turn, status = NULL) {
   meta$login <- needs_login(c(meta$result_text, meta$error))
   before <- tryCatch(readRDS(f$before), error = function(e) NULL)
   if (!is.null(before)) {
-    meta$files <- compare_snapshots(before$files, snapshot_files(path))
+    after <- snapshot_files(path, prev = before$files)
+    assign(norm_path(path), after, envir = snap_cache)
+    meta$files <- compare_snapshots(before$files, after)
     p1 <- tryCatch(read_project(path), error = function(e) NULL)
     if (!is.null(p1) && !is.null(before$seen)) meta$progress <- changes_since(p1, before$seen)
     # the text of each file this turn changed or removed, as it was before:
@@ -535,6 +539,19 @@ chat_finish <- function(path, dir, turn, status = NULL) {
 }
 
 # ---- reading claude's output -------------------------------------------------
+
+# A finished turn's output does not change, so the history reads each one once
+stream_cache <- new.env(parent = emptyenv())
+parse_stream_cached <- function(file) {
+  i <- file.info(file, extra_cols = FALSE)
+  if (is.na(i$size)) return(parse_stream(file))
+  key <- paste(i$size, format(i$mtime, "%Y-%m-%d %H:%M:%OS6"))
+  hit <- stream_cache[[file]]
+  if (!is.null(hit) && identical(hit$key, key)) return(hit$value)
+  v <- parse_stream(file)
+  assign(file, list(key = key, value = v), envir = stream_cache)
+  v
+}
 
 # The events of one turn: Claude's text, the tools it used, and the result.
 parse_stream <- function(file) {
@@ -631,29 +648,72 @@ text_ext <- c("md", "markdown", "txt", "yaml", "yml", "qmd", "rmd", "r", "py",
               "tex", "bib", "csv", "json", "toml", "css", "html", "lua")
 skip_dirs <- c(".git", "renv", "node_modules", ".Rproj.user", ".quarto", "_freeze")
 
-# Files in a project: size and time for all, text for small text files
-snapshot_files <- function(path, max_text = 5e5, max_total = 2e7) {
+# The files of a project that can change in a turn. Raw output, earlier
+# report versions and tidied-away files never do, and can be thousands of
+# files: those folders are not walked at all.
+walk_project <- function(path, skip = c(skip_dirs, "archive", ".treehouse"),
+                         report_skip = c("estimates", "old")) {
+  walk <- function(d, skip) {
+    e <- list.files(d, all.files = FALSE, full.names = TRUE, include.dirs = TRUE, no.. = TRUE)
+    isd <- dir.exists(e)
+    sub <- e[isd & !(basename(e) %in% skip)]
+    c(e[!isd], unlist(lapply(sub, list.files, recursive = TRUE, full.names = TRUE)))
+  }
+  fs <- walk(path, skip)
+  rd <- file.path(path, "report")
+  if (dir.exists(rd) && !("report" %in% skip))
+    fs <- c(fs[!startsWith(fs, paste0(rd, "/"))], walk(rd, report_skip))
+  fs[!grepl("(^|/)(\\.git|renv|node_modules)/", fs)]
+}
+
+# The text of a file, read again only when its size or time changes
+text_cache <- new.env(parent = emptyenv())
+read_text_cached <- function(f) {
+  i <- file.info(f, extra_cols = FALSE)
+  if (is.na(i$size)) return("")
+  key <- paste(i$size, format(i$mtime, "%Y-%m-%d %H:%M:%OS6"))
+  hit <- text_cache[[f]]
+  if (!is.null(hit) && identical(hit$key, key)) return(hit$value)
+  v <- tryCatch(paste(read_lines_utf8(f), collapse = "\n"), error = function(e) "")
+  assign(f, list(key = key, value = v), envir = text_cache)
+  v
+}
+
+# The last snapshot of each project, so the next turn reads only the files
+# that changed since
+snap_cache <- new.env(parent = emptyenv())
+
+# Files in a project: size and time for all, text for small text files.
+# A file with the same size and time as in `prev` keeps its text from there.
+snapshot_files <- function(path, max_text = 5e5, max_total = 2e7, prev = NULL) {
   path <- norm_path(path)
-  fs <- list.files(path, recursive = TRUE, all.files = FALSE, full.names = TRUE)
+  fs <- walk_project(path)
   rel <- rel_path(fs, path)
-  top <- sub("/.*$", "", rel)
-  # raw output, earlier report versions and tidied-away files never change
-  # in a turn that matters here, and can be thousands of files
-  keep <- !(top %in% c(skip_dirs, "archive")) & !grepl("^report/(estimates|old)/", rel) &
-    !grepl("(^|/)(\\.git|renv|node_modules)/", rel)
-  fs <- fs[keep]; rel <- rel[keep]
-  info <- file.info(fs)
-  total <- 0
+  info <- file.info(fs, extra_cols = FALSE)
+  size <- info$size
+  mt <- format(info$mtime, "%Y-%m-%d %H:%M:%OS6")
   out <- vector("list", length(fs)); names(out) <- rel
-  for (i in seq_along(fs)) {
-    ext <- tolower(tools::file_ext(fs[i]))
+  # files with the same size and time as before: taken over whole
+  same <- logical(length(fs))
+  if (length(prev)) {
+    j <- match(rel, names(prev))
+    hit <- which(!is.na(j))
+    ps <- vapply(prev[j[hit]], function(x) as.numeric(x$size %||% NA), 0)
+    pm <- vapply(prev[j[hit]], function(x) x$mtime %||% "", "")
+    ok <- hit[!is.na(ps) & ps == size[hit] & pm == mt[hit]]
+    out[ok] <- prev[j[ok]]
+    same[ok] <- TRUE
+  }
+  has_text <- vapply(out, function(x) !is.null(x$text), TRUE)
+  total <- sum(size[same & has_text])
+  readable <- tolower(tools::file_ext(fs)) %in% text_ext & !is.na(size) & size <= max_text
+  for (i in which(!same)) {
     txt <- NULL
-    if (ext %in% text_ext && isTRUE(info$size[i] <= max_text) && total < max_total) {
+    if (readable[i] && total < max_total) {
       txt <- tryCatch(read_lines_utf8(fs[i]), error = function(e) NULL)
-      total <- total + info$size[i]
+      total <- total + size[i]
     }
-    out[[i]] <- list(size = info$size[i], mtime = format(info$mtime[i], "%Y-%m-%d %H:%M:%OS6"),
-                     text = txt)
+    out[[i]] <- list(size = size[i], mtime = mt[i], text = txt)
   }
   out
 }
@@ -821,7 +881,7 @@ status_label <- c(running = "\u9032\u884c\u4e2d", done = "\u5b8c\u6210", error =
 turn_ui <- function(path, dir, turn, latest = TRUE) {
   f <- turn_files(dir, turn)
   meta <- read_json_file(f$meta)
-  ev <- parse_stream(f$out)
+  ev <- parse_stream_cached(f$out)
   running <- identical(meta$status, "running")
   # the tools Claude used, grouped between its messages
   body <- list(); tools <- character()

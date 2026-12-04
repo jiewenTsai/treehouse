@@ -378,3 +378,29 @@ test_that("a long conversation starts afresh with a note on the last turn", {
   expect_true(any(grepl("Which archive?", h, fixed = TRUE)))
   expect_length(handoff_note(withr::local_tempdir()), 0)
 })
+
+test_that("a snapshot reuses the text of files that did not change", {
+  path <- withr::local_tempdir()
+  writeLines("one", file.path(path, "a.md"))
+  writeLines("two", file.path(path, "b.md"))
+  s1 <- snapshot_files(path)
+  # a fake previous text shows that the file was not read again
+  s1$a.md$text <- "kept"
+  Sys.sleep(1.1)
+  writeLines("three", file.path(path, "b.md"))
+  s2 <- snapshot_files(path, prev = s1)
+  expect_equal(s2$a.md$text, "kept")
+  expect_equal(s2$b.md$text, "three")
+})
+
+test_that("a finished turn's output is parsed once", {
+  f <- withr::local_tempfile(fileext = ".jsonl")
+  writeLines('{"type":"system","subtype":"init","session_id":"s1","model":"m"}', f)
+  expect_equal(parse_stream_cached(f)$session_id, "s1")
+  assign(f, list(key = get(f, envir = stream_cache)$key, value = list(session_id = "cached")),
+         envir = stream_cache)
+  expect_equal(parse_stream_cached(f)$session_id, "cached")
+  Sys.sleep(1.1)
+  writeLines('{"type":"system","subtype":"init","session_id":"s2","model":"m"}', f)
+  expect_equal(parse_stream_cached(f)$session_id, "s2")
+})

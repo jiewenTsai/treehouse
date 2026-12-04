@@ -38,7 +38,10 @@ layout_check <- function(path, max_files = 20000L) {
   empty <- data.frame(kind = character(), where = character(), n = integer(),
                       files = character(), should = character(), stringsAsFactors = FALSE)
   if (!dir.exists(path)) return(empty)
-  f <- list.files(path, recursive = TRUE, all.files = FALSE)
+  # tidied-away files, old report versions and raw output are not walked
+  path <- norm_path(path)
+  f <- rel_path(walk_project(path, skip = c(skip_dirs, "archive", ".treehouse", "notes",
+                                            "literature", "packrat")), path)
   if (length(f) > max_files) f <- f[seq_len(max_files)]
   f <- f[!grepl(layout_skip, f, ignore.case = TRUE)]
   rows <- list()
@@ -95,14 +98,21 @@ layout_check <- function(path, max_files = 20000L) {
     rows[[length(rows) + 1]] <- data.frame(kind = "version", where = "report/", n = 0L,
       files = "", should = "report/VERSION\uff08\u7b2c\u4e00\u884c\u5beb\u7248\u672c\uff0c\u4f8b\u5982 v1.2\uff09",
       stringsAsFactors = FALSE)
-  # working files grown long with replaced text
-  for (w in c("plan.md", "tests.md")) {
+  # working files grown long with replaced text: many lines, or one field
+  # (Gate notes, next) that keeps the old values after the new one
+  for (w in c("plan.md", "tests.md", "status.yaml")) {
     fw <- file.path(path, w)
-    n <- if (file.exists(fw)) length(read_lines_utf8(fw)) else 0L
-    if (n > tidy_lines)
+    if (!file.exists(fw)) next
+    l <- read_lines_utf8(fw)
+    big <- which(nchar(l) > tidy_chars & !startsWith(trimws(l), "|"))
+    what <- c(if (length(l) > tidy_lines && w != "status.yaml") sprintf("%d \u884c", length(l)),
+              if (length(big)) sprintf("\u7b2c %s \u884c\u8d85\u904e %d \u5b57",
+                                       paste(utils::head(big, 3), collapse = "\u3001"), tidy_chars))
+    if (length(what))
       rows[[length(rows) + 1]] <- data.frame(kind = "long", where = w, n = 0L,
-        files = sprintf("%d \u884c", n),
-        should = paste0("\u53ea\u7559\u73fe\u6cc1\uff0c\u88ab\u53d6\u4ee3\u7684\u642c\u5230 ", sub("\\.md$", "-archive.md", w)),
+        files = paste(what, collapse = "\uff1b"),
+        should = if (w == "status.yaml") "next \u53ea\u7559\u73fe\u5728\u7684\u4e00\u4ef6\u4e8b\uff0c\u820a\u7684\u642c\u5230 plan-archive.md"
+                 else paste0("\u53ea\u7559\u73fe\u6cc1\uff0c\u88ab\u53d6\u4ee3\u7684\u642c\u5230 ", sub("\\.md$", "-archive.md", w)),
         stringsAsFactors = FALSE)
   }
   if (!length(rows)) return(empty)
@@ -110,6 +120,7 @@ layout_check <- function(path, max_files = 20000L) {
 }
 
 tidy_lines <- 300L
+tidy_chars <- 1000L
 copies_should <- paste0("archive/<\u65e5\u671f>/\uff08\u4e0d\u7559\u526f\u672c\uff1atreehouse ",
   "\u6bcf\u4e00\u8f2a\u524d\u90fd\u5b58\u4e86\u539f\u6a23\uff0c\u53ef\u4ee5\u5f9e\u5c0d\u8a71\u88e1\u9084\u539f\uff09")
 
@@ -121,6 +132,7 @@ layout_prompt <- function(lc) {
   paste0("\u7167 mentor \u7684 references/files.md\uff08Current and history \u7684 Tidy\uff0c\u548c Moving an old project\uff09\u6574\u7406\u9019\u500b\u5c08\u6848\u3002",
          "\u5148\u5217\u4e00\u5f35\u5c0d\u7167\u8868\u7d66\u6211\u78ba\u8a8d\uff08\u5f9e\u54ea\u3001\u642c\u5230\u54ea\u3001\u70ba\u4ec0\u9ebc\uff09\uff1b\u6211\u78ba\u8a8d\u5f8c\u624d\u642c\uff0c\u4ec0\u9ebc\u90fd\u4e0d\u522a\u3002",
          "plan.md \u548c tests.md \u53ea\u7559\u73fe\u6cc1\uff0c\u88ab\u53d6\u4ee3\u7684\u642c\u5230 plan-archive.md \u6216 tests-archive.md\uff1b",
+         "Gate notes \u548c status.yaml \u7684 next \u53ea\u7559\u73fe\u5728\u7684\u503c\uff0c\u820a\u7684\u642c\u5230 plan-archive.md\uff1b",
          "\u526f\u672c\u3001\u5099\u4efd\u8cc7\u6599\u593e\u548c\u820a\u7d50\u69cb\u7684\u8cc7\u6599\u593e\u642c\u5230 archive/<\u4eca\u5929\u65e5\u671f>/\uff0c\u4fdd\u7559\u539f\u672c\u7684\u8def\u5f91\u3002",
          "\u5728 log.md \u8a18\u4e00\u884c CHANGE\uff08part \u662f files\uff09\u3002treehouse \u627e\u5230\u7684\uff1a\n",
          paste(lines, collapse = "\n"))

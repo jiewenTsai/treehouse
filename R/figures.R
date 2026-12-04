@@ -17,8 +17,8 @@ trace_figures <- function(path) {
                       data = character(), script = character(),
                       source = character(), ok = logical(),
                       stringsAsFactors = FALSE)
-  all <- norm_path(list.files(path, recursive = TRUE, full.names = TRUE))
-  all <- all[!grepl("/\\.treehouse/|/\\.git/|/report/estimates/", all)]
+  # tidied-away files and old report versions draw no current figure
+  all <- walk_project(path)
   imgs <- norm_path(imgs)
   src_all <- all[grepl("\\.(pptx|mmd|dot|gv)$", all, ignore.case = TRUE)]
   # a diagram source with no image yet still counts as a figure
@@ -26,24 +26,25 @@ trace_figures <- function(path) {
                     tools::file_path_sans_ext(basename(src_all))))
   if (!length(stems)) return(empty)
   rel <- function(x) if (length(x)) paste(rel_path(x, path), collapse = ", ") else ""
-  scripts <- all[grepl("\\.(R|r|qmd|Rmd|py)$", all)]
-  script_txt <- vapply(scripts, function(f)
-    tryCatch(paste(read_lines_utf8(f), collapse = "\n"), error = function(e) ""), "")
+  # scripts that draw: the paper's own files only show figures
+  scripts <- all[grepl("\\.(R|r|qmd|Rmd|py)$", all) & !grepl("/paper/", all)]
+  script_txt <- vapply(scripts, read_text_cached, "")
   # "fig1" must not match "fig10": the stem is a whole word
   has_word <- function(s, txt) {
     pat <- paste0("(^|[^A-Za-z0-9_-])", gsub("([][{}()+*^$|\\\\?.])", "\\\\\\1", s),
                   "([^A-Za-z0-9_-]|$)")
     grepl(pat, txt, perl = TRUE)
   }
+  # what each figure is matched against, worked out once
+  img_stem <- tools::file_path_sans_ext(basename(imgs))
+  figdata <- all[grepl("/figdata/", all) & !grepl("\\.(R|r|qmd|Rmd|py)$", all)]
+  figdata_stem <- tools::file_path_sans_ext(basename(figdata))
+  src_stem <- tools::file_path_sans_ext(basename(src_all))
   rows <- lapply(stems, function(s) {
-    image <- imgs[tools::file_path_sans_ext(basename(imgs)) == s]
-    data <- all[grepl("/figdata/", all) &
-                has_word(s, tools::file_path_sans_ext(basename(all))) &
-                !grepl("\\.(R|r|qmd|Rmd|py)$", all)]
-    script <- scripts[has_word(s, script_txt) &
-                      !grepl("/paper/", scripts)]
-    source <- all[grepl("\\.(pptx|mmd|dot|gv)$", all, ignore.case = TRUE) &
-                  tools::file_path_sans_ext(basename(all)) == s]
+    image <- imgs[img_stem == s]
+    data <- figdata[has_word(s, figdata_stem)]
+    script <- scripts[has_word(s, script_txt)]
+    source <- src_all[src_stem == s]
     ok <- length(image) > 0 &&
       ((length(data) > 0 && length(script) > 0) || length(source) > 0)
     data.frame(image = rel(image), stem = s, data = rel(data),

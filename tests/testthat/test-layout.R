@@ -74,3 +74,14 @@ test_that("backup copies and long working files ask for a tidy", {
   expect_match(p, "archive/", fixed = TRUE)
   expect_match(p, "400", fixed = TRUE)
 })
+
+test_that("a field that keeps its old values is flagged, a long table row is not", {
+  d <- withr::local_tempdir()
+  writeLines(c("# plan", paste0("Gate notes: ", strrep("x", 1200)), paste0("| a | ", strrep("y", 1200), " |")),
+             file.path(d, "plan.md"))
+  writeLines(paste0("next: ", strrep("z", 1100)), file.path(d, "status.yaml"))
+  lc <- layout_check(d)
+  long <- lc[lc$kind == "long", ]
+  expect_setequal(long$where, c("plan.md", "status.yaml"))
+  expect_match(long$files[long$where == "plan.md"], "第 2 行")
+})

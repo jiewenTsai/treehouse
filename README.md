@@ -313,7 +313,10 @@ changed (every 5 seconds; `report/old/`, `report/estimates/` and
 front, draws a part of the page again only when its content changed, and
 a page whose server restarted reloads itself onto the same project and
 tab. Idle, it uses about 2% of one core with its tab in front and under
-1% behind. The chat draws the last 10 turns; older ones on request. While a
+1% behind. Before and after each turn it notes the project's files to show
+what Claude changed; files unchanged since the last turn are not read
+again, and folders that hold only old or raw files are not walked. The
+chat draws the last 10 turns, each read once; older ones on request. While a
 project's files changed in the last 15 seconds, its card says Claude is
 writing and disagreements between files are held back.
 
