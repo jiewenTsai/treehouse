@@ -136,3 +136,13 @@ test_that("paper_bare_math finds symbols written as plain text", {
   expect_match(as.character(bare_math_ui(b)), "LaTeX")
   expect_null(bare_math_ui(b[0, ]))
 })
+
+test_that("symbols typed as text are shown as math, code and math left alone", {
+  x <- paste0("a_il and m_i + 1, θ, λ_i, s_{l−1}, θ̂_j, Σ; ",
+              "`a_b` $c_{ik}$ [link](f_a.md)\n```\nx_1 <- 2\n```")
+  y <- bare_to_tex(x)
+  expect_match(y, "$a_{il}$ and $m_{i}$ + 1, $\\theta$, $\\lambda_{i}$, $s_{l-1}$, $\\hat{\\theta}_{j}$, $\\Sigma$;", fixed = TRUE)
+  expect_match(y, "`a_b` $c_{ik}$ [link](f_a.md)\n```\nx_1 <- 2\n```", fixed = TRUE)
+  expect_identical(bare_to_tex("no symbols here"), "no symbols here")
+  expect_identical(bare_to_tex(NA_character_), NA_character_)
+})

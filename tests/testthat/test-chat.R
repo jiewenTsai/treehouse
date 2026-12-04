@@ -300,3 +300,15 @@ test_that("a usage window that has reset no longer shows the old share", {
   u$windows$seven_day$resets <- as.numeric(Sys.time()) + 3600
   expect_match(as.character(usage_line(u)), "44%", fixed = TRUE)
 })
+
+test_that("a literature folder above the project can be read", {
+  root <- tempfile(); proj <- file.path(root, "paper_x", "paper")
+  dir.create(proj, recursive = TRUE); dir.create(file.path(root, "literature"))
+  rd <- chat_read_dirs(proj)
+  expect_equal(rd, norm_path(file.path(root, "literature")))
+  a <- chat_args(chat_defaults, read_dirs = rd)
+  expect_true(rd %in% a[which(a == "--add-dir") + 1])
+  expect_true(any(grepl("literature folder outside", a, fixed = TRUE)))
+  expect_length(chat_read_dirs(file.path(root, "literature")), 0)
+  expect_false(any(grepl("literature folder outside", chat_args(chat_defaults), fixed = TRUE)))
+})

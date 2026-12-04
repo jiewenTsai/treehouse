@@ -1,7 +1,7 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.20.1, for the
+mentor skills in Claude Code. Version 0.21.0, for the
 file format of mentor 8.1 to 8.7 (WITHDRAW lines from 8.1.2, the adversarial report from 8.2,
 the writing language and returned Word from 8.4, a new conversation per phase from 8.5,
 manuscripts from elsewhere and review rounds from 8.6, rigor, SKIP lines and object cards
@@ -128,6 +128,7 @@ removes it from the list. treehouse never deletes a file.
 | `log.md` | the log, and the lines that name each leaf; lines taken back by a WITHDRAW line are greyed out; SKIP lines (skipped steps) and the framing chosen |
 | `figures/`, `report/figdata/` | figure tracing: data + script for a data figure, an editable source for a diagram |
 | `report/objects/` | object cards: tables, equations (derivations), algorithms and code listings, with caption, note and leaf |
+| `author-notes.md` | your notes to Claude and its answers (the 意見 tab) |
 | `framings.md` | the ten framings and the candidates, written by mentor-framing |
 | `paper/` | the draft files and their translations, `adversarial-report.md`, `coldread-report.md`, `gates-report.md`, `returned/` |
 | `source/`, `reviews/` | a manuscript from elsewhere; the rounds of review, each with `revision-map.md` and `response.md` once written |
@@ -230,7 +231,22 @@ each folder.
 LaTeX in the draft, the report and Claude's replies is drawn as math:
 `$...$` inline, `$$...$$` for display, `\tag{}` numbers kept. MathJax comes
 with the mathjaxr package, so nothing is fetched from the internet; without
-it the TeX shows as written.
+it the TeX shows as written. A symbol typed as plain text or Unicode
+(`c_ik`, a Greek letter with `_i`) is shown as math on the draft tab too,
+but Word and PDF will not set it; the tab lists those lines with a button
+that asks Claude to write them as LaTeX.
+
+## Notes to Claude
+
+The **意見** tab is a board of sticky notes: write what you want changed or
+kept, and press 貼上. Notes go to `author-notes.md` in the project. Claude
+reads that file at the start of every turn, does each open note or says
+why it cannot, writes its answer under the note, and marks it 已處理,
+無法處理 or 長期照做. A 長期照做 note (「以後摘要不超過 200 字」) is a
+standing rule for all later work. 再說一句 opens a note again with a
+follow-up; a note Claude has not answered can be deleted. The tab shows how
+many notes are open. mentor's gates check the notes: open ones block Gates
+4 and 5.
 
 ## Languages
 
@@ -300,7 +316,8 @@ sign-in. On a new computer, run `claude` once in a terminal and log in (or
 set `ANTHROPIC_API_KEY`). When Claude Code is not logged in, the turn says
 so and has a button that opens a terminal for `/login`. Claude can read the
 skills' own reference files and templates, which sit outside the project
-folder. It is a side panel, not
+folder, and a `literature/` folder kept one or two levels above the
+project. It is a side panel, not
 a tab: it sits on the left, and the round button at the bottom left opens it on any page, so the
 tree, the log or the paper stay in view while Claude works. On a wide
 screen the page makes room for it; on a narrow one it covers the page. ↔

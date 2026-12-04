@@ -95,7 +95,7 @@ load_all_projects <- function() {
 
 project_tabs <- c(start = "\u958b\u59cb", p1 = "\u7b2c 1 \u671f \u63a2\u7d22",
                   p2 = "\u7b2c 2 \u671f \u5f62\u6210", p3 = "\u7b2c 3 \u671f \u4fee\u8a02",
-                  log = "\u7d00\u9304\u8207\u539f\u59cb\u6a94")
+                  notes = "\u610f\u898b", log = "\u7d00\u9304\u8207\u539f\u59cb\u6a94")
 # LaTeX is drawn by the MathJax that the mathjaxr package ships, so
 # nothing is fetched from the internet. Without it the TeX shows as written.
 #' @importFrom mathjaxr preview_rd
@@ -152,6 +152,8 @@ app_ui <- function(request) {
     htmltools::tags$style(htmltools::HTML(summary_css)),
     htmltools::tags$style(htmltools::HTML(tree_list_css)),
     htmltools::tags$style(htmltools::HTML(manuscript_css)),
+    htmltools::tags$style(htmltools::HTML(notes_css)),
+    htmltools::tags$script(htmltools::HTML(notes_js)),
     kitDesign::kit_navgroups(list(
       kitDesign::kit_navgroup("\u7e3d\u89bd", c(home = "\u6240\u6709\u5c08\u6848")),
       kitDesign::kit_navgroup("\u9019\u500b\u5c08\u6848", project_tabs)
@@ -208,6 +210,7 @@ app_ui <- function(request) {
         export_ui(),
         htmltools::hr(),
         intake_review_ui()),
+      shiny::tabPanel(project_tabs[["notes"]], value = "notes", notes_tab_ui()),
       shiny::tabPanel(project_tabs[["log"]], value = "log",
         shiny::uiOutput("layout_note_log"),
         htmltools::h4("\u7d00\u9304\uff08log.md\uff09"),
@@ -529,6 +532,7 @@ app_server <- function(poll_ms) {
     jobs_loop()
     chat_server(input, output, session, cur)
     export_server(input, output, session, cur)
+    notes_server(input, output, session, cur, notify)
 
     output$scope_line <- shiny::renderUI({
       p <- cur()
@@ -798,7 +802,7 @@ app_server <- function(poll_ms) {
         bare_math_ui(tryCatch(paper_bare_math(p$path), error = function(e) NULL), busy = isTRUE(p$busy)),
         if (is.na(md))
           htmltools::p(class = "kit-hint", "\u9084\u6c92\u6709 paper/main.qmd\uff1a\u7b2c 2 \u671f\u5beb\u6bb5\u843d\u6642\u624d\u6703\u6709\u3002")
-        else htmltools::div(class = "th-manuscript", safe_markdown(md)),
+        else htmltools::div(class = "th-manuscript", safe_markdown(bare_to_tex(md))),
         kitDesign::kit_details_row(kitDesign::kit_detail(
           sprintf("paper/ \u88e1\u7684\u6a94\u6848\uff08%d \u500b\uff09", length(files)),
           if (!length(files)) htmltools::p("\u7a7a\u7684\u3002") else

@@ -132,6 +132,11 @@ chat_system_note <- paste(
   "Each phase of the project starts a new conversation: on the first turn of a",
   "conversation, read plan.md, log.md and tests.md (and status.yaml if there is one)",
   "before anything else, and carry on from them.",
+  "At the start of every turn, read author-notes.md if there is one: notes from the",
+  "author. Answer each open note (do it, or say why not) with a line under it,",
+  "`> Claude YYYY-MM-DD: ...`, and set its status to done, cannot or kept (a rule for",
+  "all later work); never change the author's text. Kept notes bind every later step,",
+  "writing above all. If a note would change a claim or a number, ask first.",
   "When you run a gate in a subagent, start it with model sonnet unless the user asks",
   "for another model, and give it the files changed since the gate last ran.",
   "There are no connectors (mail, calendar, Notion). Reply in the user's language.")
@@ -166,11 +171,28 @@ chat_plugin_dirs <- function(cfg) {
   c(if (nzchar(cfg$mentor_plugin)) cfg$mentor_plugin, prepare_skill_plugin(cfg))
 }
 
+# A literature folder kept above the project (a few papers sharing one, as
+# plan.md's ../../literature/ paths do). --restricted confines file tools to
+# the project, so without this every check against a source is refused.
+chat_read_dirs <- function(path, up = 2L) {
+  if (is.null(path) || !nzchar(path)) return(character())
+  out <- character(); d <- start <- norm_path(path)
+  for (i in seq_len(up)) {
+    up_d <- dirname(d)
+    if (identical(up_d, d)) break
+    d <- up_d
+    lit <- file.path(d, "literature")
+    if (dir.exists(lit) && !startsWith(paste0(start, "/"), paste0(norm_path(lit), "/")))
+      out <- c(out, norm_path(lit))
+  }
+  out
+}
+
 # The command line for one turn. The prompt goes in on stdin.
 # With remote = TRUE the same session settings start an interactive
 # session in the background with Remote Control on (see remote.R).
 chat_args <- function(cfg, session_id = NULL, extra = character(),
-                      plugin_dirs = character(), remote = NULL) {
+                      plugin_dirs = character(), remote = NULL, read_dirs = character()) {
   allowed <- chat_allowed(cfg, extra)
   tools <- unique(c(chat_safe_tools, chat_ask_tools, sub("\\(.*$", "", extra)))
   c(if (is.null(remote)) c("-p", "--output-format", "stream-json", "--verbose")
@@ -179,7 +201,9 @@ chat_args <- function(cfg, session_id = NULL, extra = character(),
     "--permission-mode", "dontAsk",
     "--tools", paste(tools, collapse = ","),
     "--allowedTools", allowed,
-    "--append-system-prompt", paste(chat_system_note, summary_note),
+    "--append-system-prompt", paste(chat_system_note, summary_note,
+      if (length(read_dirs)) paste("The literature folder outside the project can be read too:",
+        paste(read_dirs, collapse = ", "))),
     # --restricted skips the user's settings, so say it here: a full context
     # is compacted, not cut off
     "--autocompact", "auto",
@@ -189,7 +213,7 @@ chat_args <- function(cfg, session_id = NULL, extra = character(),
     if (nzchar(cfg$effort %||% "")) c("--effort", cfg$effort),
     unlist(lapply(plugin_dirs, function(d) c("--plugin-dir", d))),
     # a skill reads its own reference files, which sit outside the project
-    unlist(lapply(plugin_dirs, function(d) c("--add-dir", d))),
+    unlist(lapply(c(plugin_dirs, read_dirs), function(d) c("--add-dir", d))),
     if (!is.null(session_id) && nzchar(session_id)) c("--resume", session_id))
 }
 
@@ -346,7 +370,8 @@ chat_send <- function(path, prompt, extra = character(), cfg = chat_config(),
                phase = phase, new_phase = new_phase, step = step, origin = origin)
   write_json_file(meta, f$meta)
 
-  args <- chat_args(cfg, st$session_id, extra, chat_plugin_dirs(cfg))
+  args <- chat_args(cfg, st$session_id, extra, chat_plugin_dirs(cfg),
+                    read_dirs = chat_read_dirs(path))
   cmd <- claude; pre <- character()
   if (grepl("\\.cmd$", claude, ignore.case = TRUE)) { cmd <- "cmd.exe"; pre <- c("/c", claude) }
   px <- tryCatch(processx::process$new(

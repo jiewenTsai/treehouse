@@ -283,6 +283,95 @@ object_symbols <- function(x) {
   stats::setNames(trimws(sub("^[^:]*:", "", x)), trimws(sub(":.*$", "", x)))
 }
 
+# a symbol typed as text: a letter with _ or ^ parts (c_ik, s^2, a_{il}),
+# or a Greek letter on its own
+bare_math_re <- function() {
+  greek <- "\u0391-\u03a9\u03b1-\u03c9"
+  paste0("(?<![A-Za-z0-9_/.\\\\-])[A-Za-z", greek, "][\u0302\u0303\u0304]?",
+         "(?:[_^](?:\\{[^}\\s]*\\}|[A-Za-z0-9", greek, "*]+))+",
+         "|[", greek, "][\u0302\u0303\u0304]?")
+}
+
+# The lines as one text, with code, front matter, math and markup blanked
+# out (same length, line breaks kept), so a match is plain prose.
+bare_math_mask <- function(x) {
+  fence <- grepl("^\\s*(```|~~~)", x)
+  inside <- (cumsum(fence) %% 2 == 1) | fence
+  if (length(x) && grepl("^---\\s*$", x[1])) {
+    e <- which(grepl("^---\\s*$", x))[2]
+    if (!is.na(e)) inside[seq_len(e)] <- TRUE
+  }
+  txt <- paste(ifelse(inside, gsub("[^\n]", " ", x), x), collapse = "\n")
+  blank <- function(t, pat) {
+    m <- gregexpr(pat, t, perl = TRUE)
+    regmatches(t, m) <- lapply(regmatches(t, m), function(h) gsub("[^\n]", " ", h))
+    t
+  }
+  for (pat in c("(?s)\\$\\$.+?\\$\\$", "(?s)\\\\\\[.+?\\\\\\]", "\\\\\\(.+?\\\\\\)",
+                "\\$[^$\n]+\\$", "`+[^`]*`+", "\\{[^}\n]*\\}(?=\\s*$)", "\\{#[^}]*\\}",
+                "\\[@[^]]*\\]", "@[A-Za-z0-9_:-]+", "\\]\\([^)]*\\)", "https?://\\S+",
+                "<!--.*?-->", "\\{\\{<.*?>\\}\\}", "!?\\[[^]\n]*\\]\\([^)\n]*\\)"))
+    txt <- blank(txt, pat)
+  txt
+}
+
+# One symbol typed as text, as LaTeX: Greek letters by name, a hat or
+# tilde as \hat{} / \tilde{}, and a sub- or superscript of more than one
+# character in braces (a_il -> a_{il}).
+bare_to_tex1 <- function(h) {
+  names <- c("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota",
+             "kappa", "lambda", "mu", "nu", "xi", "o", "pi", "rho", "varsigma", "sigma", "tau",
+             "upsilon", "phi", "chi", "psi", "omega")
+  low <- intToUtf8(0x03b1:0x03c9, multiple = TRUE)
+  up <- intToUtf8(0x0391:0x03a9, multiple = TRUE)
+  upn <- paste0(toupper(substr(names, 1, 1)), substring(names, 2))
+  latin_up <- c("A", "B", "", "", "E", "Z", "H", "", "I", "K", "", "M", "N", "", "O", "",
+                "P", "", "", "T", "", "", "X", "", "")
+  keep_up <- c("Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Upsilon", "Phi", "Psi", "Omega")
+  greek <- function(ch) {
+    i <- match(ch, low); if (!is.na(i)) return(if (names[i] == "o") "o" else paste0("\\", names[i], " "))
+    i <- match(ch, up)
+    if (!is.na(i)) return(if (upn[i] %in% keep_up) paste0("\\", upn[i], " ") else latin_up[i])
+    ch
+  }
+  acc <- c("\u0302" = "\\hat", "\u0303" = "\\tilde", "\u0304" = "\\bar")
+  # base letter and its accent
+  base <- substr(h, 1, 1); rest <- substring(h, 2)
+  a <- substr(rest, 1, 1)
+  b <- greek(base)
+  if (a %in% names(acc)) { b <- paste0(acc[[a]], "{", trimws(b), "}"); rest <- substring(rest, 2) }
+  # the _ and ^ parts
+  parts <- regmatches(rest, gregexpr("[_^](\\{[^}]*\\}|[^_^]+)", rest, perl = TRUE))[[1]]
+  out <- trimws(b, "right")
+  for (p in parts) {
+    op <- substr(p, 1, 1); v <- substring(p, 2)
+    if (grepl("^\\{.*\\}$", v)) v <- substr(v, 2, nchar(v) - 1)
+    v <- paste(vapply(strsplit(v, "")[[1]], function(ch) {
+      g <- greek(ch); if (identical(g, ch)) chartr("\u2212", "-", ch) else g }, ""), collapse = "")
+    v <- gsub("\u2264", "\\\\le ", v); v <- gsub("\u2265", "\\\\ge ", v)
+    out <- paste0(out, op, "{", trimws(v), "}")
+  }
+  out
+}
+
+#' Show symbols typed as text as math
+#'
+#' For display only: the file is not changed. Each symbol paper_bare_math()
+#' would report becomes `$...$`.
+#' @param text Markdown.
+#' @return The Markdown with those symbols as inline math.
+#' @noRd
+bare_to_tex <- function(text) {
+  if (is.na(text) || !nzchar(text)) return(text)
+  x <- strsplit(text, "\n", fixed = TRUE)[[1]]
+  txt <- paste(x, collapse = "\n")
+  m <- gregexpr(bare_math_re(), bare_math_mask(x), perl = TRUE)
+  if (m[[1]][1] == -1) return(text)
+  regmatches(txt, m) <- lapply(regmatches(txt, m), function(h)
+    vapply(h, function(s) paste0("$", bare_to_tex1(s), "$"), "", USE.NAMES = FALSE))
+  txt
+}
+
 #' Symbols the draft writes as plain text
 #'
 #' Inline math must be LaTeX (`$c_{ik}$`); a symbol typed as plain text or
@@ -299,30 +388,10 @@ paper_bare_math <- function(path) {
   if (!dir.exists(d)) return(out)
   files <- list.files(d, "\\.qmd$", full.names = TRUE)
   files <- files[!grepl("\\.[a-z]{2}(-[A-Za-z]{2,4})?\\.qmd$", basename(files))]
-  greek <- "\u0391-\u03a9\u03b1-\u03c9"
-  re <- paste0("(?<![A-Za-z0-9_/.\\\\-])[A-Za-z", greek, "][\u0302\u0303\u0304]?",
-               "(?:[_^](?:\\{[^}\\s]*\\}|[A-Za-z0-9", greek, "*]+))+",
-               "|[", greek, "][\u0302\u0303\u0304]?")
+  re <- bare_math_re()
   for (f in files) {
     x <- read_lines_utf8(f)
-    fence <- grepl("^\\s*(```|~~~)", x)
-    inside <- (cumsum(fence) %% 2 == 1) | fence
-    if (length(x) && grepl("^---\\s*$", x[1])) {
-      e <- which(grepl("^---\\s*$", x))[2]
-      if (!is.na(e)) inside[seq_len(e)] <- TRUE
-    }
-    txt <- paste(ifelse(inside, "", x), collapse = "\n")
-    # take out what is math or markup already, keeping line breaks
-    blank <- function(t, pat) {
-      m <- gregexpr(pat, t, perl = TRUE)
-      regmatches(t, m) <- lapply(regmatches(t, m), function(h) gsub("[^\n]", " ", h))
-      t
-    }
-    for (pat in c("(?s)\\$\\$.+?\\$\\$", "(?s)\\\\\\[.+?\\\\\\]", "\\\\\\(.+?\\\\\\)",
-                  "\\$[^$\n]+\\$", "`+[^`]*`+", "\\{[^}\n]*\\}(?=\\s*$)", "\\{#[^}]*\\}",
-                  "\\[@[^]]*\\]", "@[A-Za-z0-9_:-]+", "\\]\\([^)]*\\)", "https?://\\S+",
-                  "<!--.*?-->", "\\{\\{<.*?>\\}\\}"))
-      txt <- blank(txt, pat)
+    txt <- bare_math_mask(x)
     y <- strsplit(txt, "\n", fixed = TRUE)[[1]]
     for (i in seq_along(y)) {
       h <- regmatches(y[i], gregexpr(re, y[i], perl = TRUE))[[1]]

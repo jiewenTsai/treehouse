@@ -73,7 +73,8 @@ remote_start <- function(path, name, cfg = chat_config()) {
   if (chat_running(dir)) stop("Claude \u9084\u5728\u505a\u4e0a\u4e00\u53e5\uff0c\u7b49\u5b83\u505a\u5b8c\u518d\u958b\u653e\u9060\u7aef\u3002", call. = FALSE)
   name <- gsub("[^A-Za-z0-9_.-]+", "-", name)
   st <- chat_state(dir)
-  args <- chat_args(cfg, st$session_id, plugin_dirs = chat_plugin_dirs(cfg), remote = name)
+  args <- chat_args(cfg, st$session_id, plugin_dirs = chat_plugin_dirs(cfg), remote = name,
+                    read_dirs = chat_read_dirs(path))
   out <- claude_cli(args, cfg, wd = path, timeout = 90)
   id <- regmatches(out, regexpr("backgrounded[^0-9a-f]*[0-9a-f]{8}", out))
   if (!length(id)) {

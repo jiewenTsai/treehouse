@@ -9,7 +9,7 @@
 
 # What treehouse reads, as mentor's references/files.md names it. The tests
 # check this list against that file when it is at hand.
-layout_paths <- c("plan.md", "log.md", "tests.md", "reviewer-notes.md", "status.yaml",
+layout_paths <- c("plan.md", "log.md", "tests.md", "reviewer-notes.md", "author-notes.md", "status.yaml",
   "framings.md", "report/", "VERSION", "derived.md", "CHECKS.md", "figdata/", "objects/",
   "old/", "figures/", "paper/", "main.qmd", "figures-tables.qmd", "dots.md",
   "adversarial-report.md", "coldread-report.md", "gates-report.md", "returned/",
@@ -130,7 +130,7 @@ bare_math_ui <- function(bm, busy = FALSE) {
   kitDesign::kit_callout(
     htmltools::strong(sprintf("\u6709 %d \u884c\u7684\u884c\u5167\u7b26\u865f\u4e0d\u662f LaTeX", nrow(bm))),
     htmltools::p(class = "kit-hint",
-      "\u7b26\u865f\u5beb\u6210\u7d14\u6587\u5b57\u6216 Unicode\uff08\u4f8b\u5982 c_ik\u3001\u03bb_i\uff09\uff0c\u9019\u88e1\u548c Word \u90fd\u4e0d\u6703\u6392\u6210\u516c\u5f0f\uff1b\u8981\u5beb\u6210 ",
+      "\u7b26\u865f\u5beb\u6210\u7d14\u6587\u5b57\u6216 Unicode\uff08\u4f8b\u5982 c_ik\u3001\u03bb_i\uff09\uff0c\u9019\u88e1\u5148\u7167\u516c\u5f0f\u986f\u793a\uff0c\u4f46 Word \u548c PDF \u4e0d\u6703\uff1b\u8981\u5beb\u6210 ",
       htmltools::code("$c_{ik}$"), "\u3001", htmltools::code("$\\lambda_i$"), "\u3002"),
     htmltools::tags$ul(lapply(seq_len(nrow(ex)), function(i) htmltools::tags$li(
       htmltools::code(paste0(ex$file[i], ":", ex$line[i])), " ", ex$hits[i]))),
