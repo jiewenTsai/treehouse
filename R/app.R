@@ -489,6 +489,7 @@ app_server <- function(poll_ms) {
       ps[[input$proj]]
     })
     ok_cur <- shiny::reactive({ p <- cur(); shiny::req(p$state == "ok"); p })
+    jobs_loop()
     chat_server(input, output, session, cur)
     export_server(input, output, session, cur)
 

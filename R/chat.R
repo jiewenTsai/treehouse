@@ -114,6 +114,14 @@ chat_system_note <- paste(
   "what you tried and why, then end your turn; do not ask the user to change settings.",
   "In shell commands do not redirect output into files (> file): such a command is",
   "always refused. Let the script write its own files.",
+  "Anything you start in the background is stopped when your turn ends. So for a",
+  "command that may take more than about five minutes (a long Rscript, a simulation,",
+  "a quarto render), do not run it yourself: write what it is for, then end your reply",
+  "with a line of its own, `treehouse-job: Rscript path/to/script.R` (Rscript or quarto",
+  "only, run from the project folder, no pipes or redirection). treehouse runs it apart",
+  "from this turn and, when it ends, sends you a message with its exit status and the",
+  "last lines of its output; carry on from there. Never ask the user to run it in a",
+  "terminal, and do not wait or poll for it.",
   "A spending cap, if you see one, is for this turn only; the next message starts afresh,",
   "so when a turn's budget runs low, stop at a clean point and say what is left.",
   "Each phase of the project starts a new conversation: on the first turn of a",
@@ -395,6 +403,9 @@ chat_finish <- function(path, dir, turn, status = NULL) {
   meta$denials <- lapply(res$permission_denials %||% list(), function(d) list(
     tool = d$tool_name %||% "", what = tool_summary(d$tool_name %||% "", d$tool_input %||% list(), path),
     rule = denial_rule(d$tool_name %||% "", d$tool_input %||% list())))
+  # long runs Claude handed over, run apart from the turn
+  if (identical(meta$status, "done"))
+    meta$jobs <- jobs_from_turn(path, turn, meta$result_text, meta$extra)
   if (is.null(res) && file.exists(f$err)) {
     err <- tryCatch(utils::tail(read_lines_utf8(f$err), 8), error = function(e) character())
     meta$error <- paste(err, collapse = "\n")
@@ -664,7 +675,7 @@ turn_ui <- function(path, dir, turn, latest = TRUE) {
     if (e$kind == "tool") tools <- c(tools, tool_summary(e$name, e$input, path))
     else if (e$kind == "compact") { flush(); body[[length(body) + 1]] <- htmltools::div(class = "th-chat-compact",
       "\u5c0d\u8a71\u5feb\u6eff\u4e86\uff0c\u5df2\u81ea\u52d5\u58d3\u7e2e\uff1a\u524d\u9762\u7684\u5167\u5bb9\u63db\u6210\u6458\u8981\uff0c\u5c0d\u8a71\u7e7c\u7e8c\u3002") }
-    else { flush(); body[[length(body) + 1]] <- htmltools::div(class = "th-chat-claude", safe_markdown(e$text)) }
+    else { flush(); body[[length(body) + 1]] <- htmltools::div(class = "th-chat-claude", safe_markdown(strip_job_lines(e$text))) }
   }
   flush()
   foot <- turn_footer(meta, turn, latest)
@@ -726,6 +737,7 @@ turn_footer <- function(meta, turn, latest = TRUE) {
           onclick = sprintf("Shiny.setInputValue('chat_allow', {turn: %s, i: %d, always_r: true, n: Math.random()}, {priority: 'event'})",
                             js_quote(turn), i),
           "\u4ee5\u5f8c\u90fd\u5141\u8a31\u57f7\u884c R")))),
+    turn_jobs_ui(meta$jobs, turn, latest),
     if (!is.null(prog)) htmltools::div(class = "th-chat-progress",
       htmltools::strong("\u5c08\u6848\u7684\u8b8a\u5316"),
       htmltools::tags$ul(

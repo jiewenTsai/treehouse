@@ -266,6 +266,16 @@ What Claude may do is set by command-line flags, not by asking it:
 A refused command is listed under the turn with a button, **允許一次再試**,
 that allows exactly that command for one turn and asks Claude to go on.
 
+Long runs (a simulation, a slow `Rscript`, a `quarto render`) would stop when
+Claude's turn ends, so Claude hands them to treehouse instead: it ends its
+reply with a line `treehouse-job: Rscript analysis/x.R`, and treehouse runs
+that command in the project folder on its own. It keeps running when you
+close the window. The panel shows what runs, with a button to stop it. When
+it ends, treehouse sends Claude the exit status and the last lines of the
+output, and Claude carries on. treehouse runs only `Rscript` and `quarto`
+commands this way, and only when R is allowed in the settings or you
+allowed that exact command; otherwise the turn shows a **在背景跑** button.
+
 Skills work by asking in words or by typing `/skill-name`; the panel lists
 the skills the last turn could use. Claude Code's own commands (`/clear`,
 `/model`, `/compact`) do not: the panel has a button for a new

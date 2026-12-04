@@ -24,7 +24,8 @@ chat_ui <- function() {
       htmltools::div(id = "th-chat-scroll", class = "th-chat-scroll",
         shiny::uiOutput("chat_head"),
         shiny::uiOutput("chat_history"),
-        shiny::uiOutput("chat_live")),
+        shiny::uiOutput("chat_live"),
+        shiny::uiOutput("chat_jobs")),
       htmltools::div(class = "th-chat-input",
         htmltools::tags$textarea(id = "chat_text", rows = "3", class = "form-control",
           placeholder = "\u8ddf Claude \u8aaa\u2026\uff0c\u4e5f\u53ef\u4ee5\u7528 /mentor \u9019\u6a23\u53eb skill\uff08Ctrl \u6216 \u2318 + Enter \u9001\u51fa\uff09"),
@@ -280,6 +281,32 @@ chat_server <- function(input, output, session, cur) {
     send(paste0("\u525b\u624d\u88ab\u64cb\u4e0b\u7684\u300c", d$what,
                 "\u300d\u9019\u4e00\u6b21\u5141\u8a31\u4e86\u3002\u8acb\u63a5\u8457\u505a\u525b\u624d\u7684\u4e8b\u3002"),
          extra = unlist(d$rule))
+  })
+
+  # long runs handed to treehouse
+  output$chat_jobs <- shiny::renderUI({
+    s <- state()
+    jobs_ui(s$dir)
+  })
+  shiny::observeEvent(input$chat_job, {
+    if (!chat_ok) return(notify("\u5c0d\u8a71\u53ea\u80fd\u5f9e\u672c\u6a5f\u958b\u3002", "error"))
+    a <- input$chat_job
+    s <- state()
+    f <- turn_files(s$dir, a$turn)$meta
+    meta <- read_json_file(f)
+    i <- as.integer(a$i)
+    j <- meta$jobs[[i]]
+    if (is.null(j) || !identical(j$state, "ask")) return()
+    id <- tryCatch(job_start(s$path, j$cmd, a$turn), error = function(e) e)
+    if (inherits(id, "error")) return(notify(conditionMessage(id), "error"))
+    meta$jobs[[i]]$state <- "started"; meta$jobs[[i]]$id <- id
+    write_json_file(meta, f)
+    bump(bump() + 1)
+  })
+  shiny::observeEvent(input$chat_job_stop, {
+    if (!chat_ok) return(notify("\u5c0d\u8a71\u53ea\u80fd\u5f9e\u672c\u6a5f\u958b\u3002", "error"))
+    if (job_stop(cur()$path, input$chat_job_stop$id)) notify("\u5df2\u505c\u6b62\u80cc\u666f\u57f7\u884c\u3002")
+    bump(bump() + 1)
   })
 
   shiny::observeEvent(input$chat_stop, {

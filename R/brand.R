@@ -227,6 +227,8 @@ details > summary { color: #f8f8f2; }
 .th-st-error, .th-st-interrupted { color: #ff5555; }
 .th-st-cancelled { color: #f1fa8c; }
 .th-chat-denied { border-left: 4px solid #f1fa8c; background: #21222c; padding: 8px 12px; border-radius: 6px; margin-top: 8px; }
+.th-chat-jobs { border-left: 4px solid #8be9fd; background: #21222c; padding: 8px 12px; border-radius: 6px; margin-top: 8px; font-size: .9rem; }
+.th-chat-jobs .th-allow { margin-left: 8px; }
 .th-chat-denied > div { margin-top: 6px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .th-chat-denied code { color: #f1fa8c; word-break: break-all; }
 .th-allow { font-size: .8rem; padding: 1px 10px; }
