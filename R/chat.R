@@ -747,7 +747,7 @@ compare_snapshots <- function(before, after) {
 
 # A unified-style diff of two sets of lines, with `context` lines around each
 # change. Lines start with "+", "-", " " or "@" (a gap).
-line_diff <- function(old, new, context = 2L, max_cells = 4e6) {
+line_diff <- function(old, new, context = 2L) {
   n <- length(old); m <- length(new)
   pre <- 0L
   while (pre < min(n, m) && identical(old[pre + 1L], new[pre + 1L])) pre <- pre + 1L
@@ -755,42 +755,25 @@ line_diff <- function(old, new, context = 2L, max_cells = 4e6) {
   while (suf < min(n, m) - pre && identical(old[n - suf], new[m - suf])) suf <- suf + 1L
   a <- old[seq_len(n - pre - suf) + pre]
   b <- new[seq_len(m - pre - suf) + pre]
-  if (as.numeric(length(a)) * length(b) > max_cells) {
-    ops <- c(paste0("-", a), paste0("+", b))
-  } else {
-    # longest common subsequence on the changed middle. Lines become
-    # integers, and each row of the table is one vector step: from the
-    # right, a cell is the larger of the row below and a match plus one,
-    # carried left by cummax.
-    la <- length(a); lb <- length(b)
-    u <- unique(c(a, b)); ia <- match(a, u); ib <- match(b, u)
-    L <- matrix(0L, la + 1L, lb + 1L)
-    for (i in rev(seq_len(la))) {
-      nx <- L[i + 1L, ]
-      cand <- pmax(nx[seq_len(lb)], ifelse(ib == ia[i], nx[seq_len(lb) + 1L] + 1L, 0L))
-      L[i, seq_len(lb)] <- rev(cummax(rev(cand)))
-    }
-    ops <- character(la + lb); k <- 0L; i <- 1L; j <- 1L
-    while (i <= la || j <= lb) {
-      k <- k + 1L
-      if (i <= la && j <= lb && ia[i] == ib[j]) { ops[k] <- paste0(" ", a[i]); i <- i + 1L; j <- j + 1L }
-      else if (i <= la && (j > lb || L[i + 1L, j] >= L[i, j + 1L])) { ops[k] <- paste0("-", a[i]); i <- i + 1L }
-      else { ops[k] <- paste0("+", b[j]); j <- j + 1L }
-    }
-    ops <- ops[seq_len(k)]
+  # paste0() on no lines would give one stray mark
+  tag <- function(m, x) if (length(x)) paste0(m, x) else character()
+  # the changed middle, by diffobj's compiled shortest edit script
+  ops <- if (!length(a) || !length(b)) c(tag("-", a), tag("+", b)) else {
+    e <- diffobj::ses_dat(a, b)
+    paste0(c(Match = " ", Insert = "+", Delete = "-")[as.character(e$op)], e$val)
   }
-  # paste0() on no lines would give one stray " "
-  ctx <- function(x) if (length(x)) paste0(" ", x) else character()
-  all <- c(ctx(old[seq_len(pre)]), ops, ctx(old[seq_len(suf) + n - suf]))
+  all <- c(tag(" ", old[seq_len(pre)]), ops, tag(" ", old[seq_len(suf) + n - suf]))
   ch <- which(!startsWith(all, " "))
   if (!length(ch)) return(character())
   keep <- rep(FALSE, length(all))
   for (k in ch) keep[max(1L, k - context):min(length(all), k + context)] <- TRUE
-  out <- character(); last <- 0L
-  for (k in which(keep)) {
-    if (last && k > last + 1L) out <- c(out, "@ \u2026")
-    out <- c(out, all[k]); last <- k
-  }
+  # a gap between kept lines is marked once
+  k <- which(keep)
+  gap <- c(FALSE, diff(k) > 1L)
+  out <- character(length(k) + sum(gap))
+  pos <- seq_along(k) + cumsum(gap)
+  out[pos] <- all[k]
+  out[pos[gap] - 1L] <- "@ \u2026"
   out
 }
 

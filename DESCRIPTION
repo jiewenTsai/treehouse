@@ -22,6 +22,7 @@ Imports:
     shiny,
     kitDesign (>= 0.7.0),
     DT,
+    diffobj,
     utils,
     yaml,
     htmltools,
