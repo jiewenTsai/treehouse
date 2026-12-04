@@ -85,3 +85,12 @@ test_that("a field that keeps its old values is flagged, a long table row is not
   expect_setequal(long$where, c("plan.md", "status.yaml"))
   expect_match(long$files[long$where == "plan.md"], "第 2 行")
 })
+
+test_that("table rows do not count toward a long plan", {
+  d <- withr::local_tempdir()
+  writeLines(c("# plan", rep("1 | a | b | c", 400), paste0("x", 1:20)), file.path(d, "plan.md"))
+  lc <- layout_check(d)
+  expect_false(any(lc$kind == "long"))
+  writeLines(c("# plan", paste0("line ", 1:320)), file.path(d, "plan.md"))
+  expect_true(any(layout_check(d)$kind == "long"))
+})

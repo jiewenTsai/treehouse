@@ -104,8 +104,12 @@ layout_check <- function(path, max_files = 20000L) {
     fw <- file.path(path, w)
     if (!file.exists(fw)) next
     l <- read_lines_utf8(fw)
-    big <- which(nchar(l) > tidy_chars & !startsWith(trimws(l), "|"))
-    what <- c(if (length(l) > tidy_lines && w != "status.yaml") sprintf("%d \u884c", length(l)),
+    # a table row is current content however long the table grows: rows
+    # are counted apart, by their cell bars, leading bar or not
+    row <- lengths(regmatches(l, gregexpr("|", l, fixed = TRUE))) >= 3L
+    prose <- sum(nzchar(trimws(l)) & !row)
+    big <- which(nchar(l) > tidy_chars & !row)
+    what <- c(if (prose > tidy_lines && w != "status.yaml") sprintf("%d \u884c\uff08\u4e0d\u7b97\u8868\u683c\uff09", prose),
               if (length(big)) sprintf("\u7b2c %s \u884c\u8d85\u904e %d \u5b57",
                                        paste(utils::head(big, 3), collapse = "\u3001"), tidy_chars))
     if (length(what))
