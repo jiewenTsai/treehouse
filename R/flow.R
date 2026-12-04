@@ -46,6 +46,12 @@ flow_steps <- function(p) {
   decided <- !is.na(p$plan$decision$exit %||% NA) ||
     (!is.na(match("decision", g$gate)) && gate_kind(g$state[match("decision", g$gate)]) %in% c("ok", "other"))
   has <- function(f) started && file.exists(file.path(p$path, "paper", f))
+  # the idea step is done once a framing is chosen: a framing file, or a
+  # DECISION line about the framing in log.md
+  lg <- p$log
+  framed <- started && (any(file.exists(file.path(p$path, framing_files))) ||
+    (!is.null(lg) && any(lg$type == "DECISION" & !lg$withdrawn &
+                         grepl("framing", lg$part, ignore.case = TRUE))))
   lang <- if (started) manuscript_lang(p) else NA_character_
   ph <- p$plan$phase$number %||% NA
   # the plan is ready for Gate 1 once it has a top and a kill leaf with a
@@ -75,7 +81,7 @@ flow_steps <- function(p) {
       "\u4f60\u6539 Word\uff0c\u4ea4\u56de\u4f86\uff0cClaude \u4f75\u56de\u4e26\u6f64\u7a3f",
       "\u95dc\u5361 5\uff0c\u6295\u7a3f",
       "\u6295\u7a3f\u5f8c\u6536\u5c3e\uff1a\u5c01\u5b58\uff0c\u6216\u5f9e treehouse \u79fb\u9664"),
-    done = c(TRUE, started, planned, ok("1"), decided, ok("2"), ok("3"),
+    done = c(TRUE, framed, planned, ok("1"), decided, ok("2"), ok("3"),
              !is.na(lang), has("dots.md"), has("main.qmd"), has("adversarial-report.md"),
              ok("4"), !is.na(ph) && ph >= 3,
              ok("5"), ok("5"), FALSE),
@@ -102,11 +108,25 @@ flow_steps <- function(p) {
   s$act <- ifelse(s$id == "create", "none", ifelse(s$id == "idea", "fill",
     ifelse(s$id == "word", "export", ifelse(s$id == "close", "manage",
     ifelse(s$id == "polish", "paper", "send")))))
+  # optional at this rigor level, or skipped by the author (a SKIP line in
+  # log.md, or a gate marked skipped); a skipped step counts as passed
+  s$optional <- s$id %in% rigor_optional[[if (started) paper_rigor(p) else "standard"]]
+  gskip <- vapply(s$id, function(id) {
+    k <- step_gates[id]
+    i <- if (is.na(k)) NA else match(k, g$gate)
+    !is.na(i) && gate_kind(g$state[i]) == "skip"
+  }, TRUE)
+  s$skipped <- s$optional & !s$done & (s$id %in% (if (started) step_skips(p) else character()) | gskip)
+  # the current step: the first one not done and not skipped; an optional
+  # one counts only while no later step is done (else it was passed over)
+  later_done <- rev(cumsum(rev(s$done))) - s$done > 0
   s$current <- FALSE
-  i <- which(!s$done)[1]
+  i <- which(!s$done & !s$skipped & !(s$optional & later_done))[1]
   if (!is.na(i)) s$current[i] <- TRUE
   s
 }
+
+framing_files <- c("framings.md", "framing.md", "paper/framings.md")
 
 phase_names <- c("0" = "\u958b\u59cb", "1" = "\u7b2c 1 \u671f \u63a2\u7d22\uff08\u2264 21 \u5929\uff09",
                  "2" = "\u7b2c 2 \u671f \u5f62\u6210\uff081 \u5929\uff09",
@@ -251,15 +271,47 @@ flow_ui <- function(p, phases = 0:4, runs = NULL, auto = NULL) {
         htmltools::div(class = "th-flow-hint", phase_hints[[as.character(k)]]),
         htmltools::tags$ol(lapply(seq_len(nrow(sk)), function(j) {
           r <- sk[j, ]
-          htmltools::tags$li(class = paste(if (r$done) "th-step-done", if (r$current) "th-step-current"),
-            htmltools::span(class = "th-step-mark", if (r$done) "\u2713" else if (r$current) "\u25b6" else "\u25cb"),
-            htmltools::span(class = "th-step-label", r$label),
+          htmltools::tags$li(class = paste(if (r$done) "th-step-done", if (r$current) "th-step-current",
+                                           if (r$skipped) "th-step-skipped"),
+            htmltools::span(class = "th-step-mark", if (r$done) "\u2713" else if (r$skipped) "\u2013"
+                            else if (r$current) "\u25b6" else "\u25cb"),
+            htmltools::span(class = "th-step-label", r$label,
+              if (r$optional) htmltools::span(class = "th-step-opt",
+                if (r$skipped) "\u5df2\u8df3\u904e" else "\u9078\u586b")),
             step_badge(r$run, r$id %in% names(step_gates)),
-            btn(r, here))
+            if (!r$skipped) btn(r, here),
+            skip_btn(r))
         })))
     }))
-  # the auto-run switch sits on the tabs of phases 1 to 3
-  if (any(phases %in% 1:3)) htmltools::tagList(auto_ui(auto), flow) else flow
+  # the rigor level sits above the steps; the auto-run switch on the tabs
+  # of phases 1 to 3
+  htmltools::tagList(
+    if (identical(p$state, "ok") && any(phases %in% 0:1)) rigor_ui(paper_rigor(p)),
+    if (any(phases %in% 1:3)) auto_ui(auto),
+    flow)
+}
+
+# skip an optional step that is not done, or take a skip back
+skip_btn <- function(r) {
+  if (r$done || !r$optional || r$id %in% c("create", "close")) return(NULL)
+  undo <- isTRUE(r$skipped)
+  htmltools::tags$button(type = "button", class = "btn btn-sm th-step-btn th-step-skip",
+    title = if (undo) "\u6539\u56de\u8981\u505a\u9019\u4e00\u6b65" else "\u9019\u4e00\u6b65\u662f\u9078\u586b\uff0c\u53ef\u4ee5\u8df3\u904e",
+    onclick = sprintf("Shiny.setInputValue('step_skip', {id: '%s', undo: %s, n: Math.random()}, {priority: 'event'})",
+                      r$id, if (undo) "true" else "false"),
+    if (undo) "\u6062\u5fa9" else "\u8df3\u904e")
+}
+
+# the three rigor levels, the current one marked
+rigor_ui <- function(level) {
+  htmltools::div(class = "th-rigor",
+    htmltools::span(class = "th-rigor-head", "\u56b4\u683c\u5ea6"),
+    lapply(rigor_levels, function(k) htmltools::tags$button(type = "button",
+      class = paste("btn btn-sm th-rigor-btn", if (k == level) "btn-primary"),
+      title = rigor_hints[[k]],
+      onclick = if (k != level) sprintf("Shiny.setInputValue('rigor_set', {level: '%s', n: Math.random()}, {priority: 'event'})", k),
+      rigor_labels[[k]])),
+    htmltools::span(class = "th-rigor-hint", rigor_hints[[level]]))
 }
 
 # A step's button sends its request through the chat panel, so the turn
@@ -314,6 +366,14 @@ flow_css <- "
 .th-step-label { flex: 1; }
 .th-step-btn { padding: 0 10px; font-size: .8rem; white-space: nowrap; }
 .th-step-again { opacity: .7; }
+.th-step-opt { font-size: .7rem; margin-left: 6px; padding: 0 6px; border-radius: 999px; border: 1px dashed #a3a8c3; color: #a3a8c3; font-weight: 400; }
+.th-step-skipped .th-step-label { color: #a3a8c3; text-decoration: line-through; }
+.th-step-skipped .th-step-opt { text-decoration: none; display: inline-block; }
+.th-step-skip { opacity: .7; }
+.th-rigor { display:flex; flex-wrap: wrap; align-items:center; gap:6px; font-size:.85rem; margin: 4px 0 8px 0; }
+.th-rigor-head { font-weight: 700; margin-right: 4px; }
+.th-rigor-btn { padding: 0 10px; font-size: .8rem; }
+.th-rigor-hint { color: var(--nb-text-hint, #a3a8c3); font-size: .8rem; }
 .th-run { font-size: .75rem; padding: 0 8px; border-radius: 999px; white-space: nowrap; border: 1px solid currentColor; }
 .th-run-running { color: #8be9fd; animation: th-run-pulse 1.4s ease-in-out infinite; }
 .th-run-done { color: #21222c; background: #50fa7b; border-color: #50fa7b; }
@@ -365,7 +425,7 @@ start_summary <- function(p) {
     end <- if (is.na(nxt)) length(raw) else nxt - 1
     out <- c(out, "", raw[par:end])
   }
-  fr <- file.path(p$path, c("framings.md", "framing.md", "paper/framings.md"))
+  fr <- file.path(p$path, framing_files)
   fr <- fr[file.exists(fr)][1]
   if (!is.na(fr))
     out <- c(out, "", paste0("## Framing\uff08", basename(fr), "\uff09"), "", read_lines_utf8(fr))

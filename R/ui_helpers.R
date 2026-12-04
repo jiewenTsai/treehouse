@@ -28,6 +28,7 @@ gate_kind <- function(state) {
   if (grepl("^(narrow|pivot)", s)) return("other")
   if (grepl("^(fail|stop|not clear)", s)) return("fail")
   if (grepl("^not run|^$", s)) return("none")
+  if (grepl("^skip", s)) return("skip")
   "other"
 }
 
@@ -40,6 +41,7 @@ gate_text <- function(gate, state) {
     other = if (grepl("^(NARROW|PIVOT)", s)) sub("\\s.*", "", s) else state,
     fail = if (grepl("^STOP", s)) "STOP" else "\u672a\u904e",
     none = "\u672a\u8dd1",
+    skip = "\u8df3\u904e",
     state)
   paste(short, word)
 }
@@ -162,6 +164,7 @@ app_css <- "
 .th-chip-fail { background: var(--nb-salmon); }
 .th-chip-none { border-style: dashed; color: #5c5c5c; }
 .th-chip-other { background: var(--nb-yellow); }
+.th-chip-skip { border-style: dotted; color: #5c5c5c; text-decoration: line-through; }
 .th-countdown { margin-top: 6px; }
 .th-countdown .kit-hint { margin-top: 4px; }
 .th-cd-track { position:relative; height:10px; border:1.5px solid var(--nb-ink); border-radius:6px; overflow:hidden; background: var(--nb-card); }

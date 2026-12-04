@@ -1,0 +1,112 @@
+# Files kept where treehouse does not look.
+#
+# mentor's references/files.md fixes where each project file goes. A project
+# from an older mentor version, or a session that did not follow it, keeps
+# some files elsewhere (a report under 02_inputs/report/, gate reports in a
+# drafts folder, dated plan copies), and treehouse shows nothing of them.
+# layout_check() finds those places; the project page lists them with a
+# button that asks Claude to copy them into place (never move or delete).
+
+# What treehouse reads, as mentor's references/files.md names it. The tests
+# check this list against that file when it is at hand.
+layout_paths <- c("plan.md", "log.md", "tests.md", "reviewer-notes.md", "status.yaml",
+  "framings.md", "report/", "VERSION", "derived.md", "CHECKS.md", "figdata/", "objects/",
+  "old/", "figures/", "paper/", "main.qmd", "figures-tables.qmd", "dots.md",
+  "adversarial-report.md", "coldread-report.md", "gates-report.md", "returned/",
+  "source/", "reviews/", "revision-map.md", "response.md")
+layout_plan_keys <- c("Working title", "Target journal", "Writing language", "Rigor",
+  "Status", "Answer", "Phase", "Decision point", "Plan version", "Frozen")
+layout_gate_rows <- c("1 Framing", "Decision", "2 Report", "3 Pyramid", "4 Draft", "5 Release")
+
+# folders that are never looked into
+layout_skip <- "^(\\.git|\\.treehouse|\\.Rproj\\.user|renv|node_modules|packrat|literature|notes)(/|$)"
+# where images may live
+layout_img_ok <- "^(figures|report|paper|source|reviews|literature|notes)/"
+
+#' Files kept where mentor's layout does not put them
+#'
+#' @param path The project folder.
+#' @param max_files Stop looking after this many files.
+#' @return A data frame, one row per place: kind, where, n (files), files
+#'   (a few of them), should (where they belong). No rows when all is in
+#'   place.
+#' @keywords internal
+layout_check <- function(path, max_files = 20000L) {
+  empty <- data.frame(kind = character(), where = character(), n = integer(),
+                      files = character(), should = character(), stringsAsFactors = FALSE)
+  if (!dir.exists(path)) return(empty)
+  f <- list.files(path, recursive = TRUE, all.files = FALSE)
+  if (length(f) > max_files) f <- f[seq_len(max_files)]
+  f <- f[!grepl(layout_skip, f, ignore.case = TRUE)]
+  rows <- list()
+  add <- function(kind, hit, group, should) {
+    if (!any(hit)) return()
+    g <- group(f[hit])
+    for (w in unique(g)) {
+      fs <- f[hit][g == w]
+      rows[[length(rows) + 1]] <<- data.frame(kind = kind, where = w, n = length(fs),
+        files = paste(utils::head(basename(fs), 3), collapse = ", "), should = should,
+        stringsAsFactors = FALSE)
+    }
+  }
+  # a report folder that is not the top report/
+  rep <- grepl("^.+/report/", f) & !grepl("^report/", f)
+  add("report", rep, function(x) sub("^(.*?/report)/.*$", "\\1/", x),
+      "report/\uff08\u76ee\u524d\u7684\u7248\u672c\u653e\u6700\u4e0a\u5c64\uff0c\u820a\u7248\u653e report/old/\uff09")
+  # gate reports kept as their own files
+  gate <- grepl("^(GATES?|Gate)[^/]*\\.md$", basename(f)) & !grepl("^paper/gates-report\\.md$", f)
+  add("gates", gate, function(x) paste0(ifelse(dirname(x) == ".", "", paste0(dirname(x), "/")), "GATE*.md"),
+      "\u95dc\u5361\u7d50\u679c\u5beb\u5728 plan.md \u7684\u95dc\u5361\u8868\u548c log.md \u7684 TEST \u884c\uff1b\u7b2c 2\u30013 \u671f\u53e6\u5b58 paper/gates-report.md")
+  # drafts outside paper/
+  dr <- grepl("(^|/)[0-9]*_?drafts?/", f, ignore.case = TRUE) & grepl("\\.(md|qmd)$", f) & !grepl("^paper/", f) & !gate
+  add("drafts", dr, function(x) sub("^(.*?drafts?)/.*$", "\\1/", x, ignore.case = TRUE),
+      "paper/\uff08main.qmd \u548c\u5b83 include \u7684\u6a94\uff09")
+  # a manuscript brought in from elsewhere
+  ms <- grepl("(^|/)[0-9]*_?manuscripts?/", f, ignore.case = TRUE) & !grepl("^(source|paper)/", f)
+  add("source", ms, function(x) sub("^(.*?manuscripts?)/.*$", "\\1/", x, ignore.case = TRUE), "source/")
+  # dated copies of plan.md
+  pc <- grepl("^plan\\.md\\..+$|^plan[-_][^/]+\\.md$", f)
+  add("copies", pc, function(x) "plan.md \u7684\u526f\u672c",
+      "\u4e0d\u7559\u526f\u672c\uff1a\u6b77\u53f2\u8a18\u5728 log.md\uff1b\u8981\u7559\u5c31\u653e notes/old/")
+  # images outside figures/
+  img <- grepl("\\.(png|jpe?g|svg|gif)$", f, ignore.case = TRUE) & !grepl(layout_img_ok, f) & !dr &
+    !grepl("(^|/)[0-9]*_?drafts?/", f, ignore.case = TRUE)
+  add("images", img, function(x) paste0(dirname(x), "/"), "figures/\uff08\u4ee5\u6a19\u7c64\u547d\u540d\uff0c\u4f8b\u5982 fig-bias.png\uff09")
+  # report/ without a version line
+  rd <- file.path(path, "report")
+  if (dir.exists(rd) && length(list.files(rd)) && !file.exists(file.path(rd, "VERSION")) &&
+      identical(norm_path(report_root(path)), norm_path(rd)))
+    rows[[length(rows) + 1]] <- data.frame(kind = "version", where = "report/", n = 0L,
+      files = "", should = "report/VERSION\uff08\u7b2c\u4e00\u884c\u5beb\u7248\u672c\uff0c\u4f8b\u5982 v1.2\uff09",
+      stringsAsFactors = FALSE)
+  if (!length(rows)) return(empty)
+  do.call(rbind, rows)
+}
+
+# the request that asks Claude to put the files in place
+layout_prompt <- function(lc) {
+  lines <- sprintf("- %s\uff08%s\uff09\u2192 %s", lc$where,
+                   ifelse(lc$n > 0, paste0(lc$n, " \u500b\u6a94\uff0c\u4f8b\u5982 ", lc$files), "\u7f3a"), lc$should)
+  paste0("\u7167 mentor \u7684 references/files.md \u6700\u5f8c\u4e00\u7bc0\u300cMoving an old project\u300d\u6574\u7406\u9019\u500b\u5c08\u6848\u7684\u6a94\u6848\u4f4d\u7f6e\u3002",
+         "\u5148\u5217\u4e00\u5f35\u5c0d\u7167\u8868\u7d66\u6211\u78ba\u8a8d\uff08\u73fe\u5728\u5728\u54ea\u3001\u8981\u653e\u54ea\uff09\uff1b\u6211\u78ba\u8a8d\u5f8c\u53ea\u8907\u88fd\uff0c\u4e0d\u79fb\u52d5\u3001\u4e0d\u522a\u9664\uff0c",
+         "\u6bcf\u500b\u8cc7\u6599\u593e\u5728 log.md \u8a18\u4e00\u884c CHANGE\uff08part \u662f files\uff09\u3002treehouse \u627e\u5230\u7684\uff1a\n",
+         paste(lines, collapse = "\n"))
+}
+
+# the notice on the project page
+layout_ui <- function(lc, busy = FALSE) {
+  if (is.null(lc) || !nrow(lc)) return(NULL)
+  kitDesign::kit_callout(
+    htmltools::strong(sprintf("\u6709 %d \u8655\u6a94\u6848\u653e\u5728 treehouse \u8b80\u4e0d\u5230\u7684\u5730\u65b9", nrow(lc))),
+    htmltools::p(class = "kit-hint",
+      "mentor \u5beb\u6a94\u7684\u4f4d\u7f6e\u548c treehouse \u8b80\u7684\u4f4d\u7f6e\u4ee5 mentor \u7684 references/files.md \u70ba\u6e96\u3002\u4e0b\u9762\u9019\u4e9b\u653e\u5728\u5225\u7684\u5730\u65b9\uff0c\u9019\u88e1\u770b\u4e0d\u5230\u3002"),
+    htmltools::tags$ul(lapply(seq_len(nrow(lc)), function(i) htmltools::tags$li(
+      htmltools::code(lc$where[i]),
+      if (lc$n[i] > 0) sprintf("\uff08%d \u500b\uff0c\u4f8b\u5982 %s\uff09", lc$n[i], lc$files[i]),
+      " \u2192 ", lc$should[i]))),
+    if (!busy) htmltools::tags$button(type = "button", class = "btn btn-sm btn-warning th-step-btn",
+      `data-prompt` = layout_prompt(lc), `data-step` = "",
+      "\u8acb Claude \u6574\u7406\u5230\u6a19\u6e96\u4f4d\u7f6e"),
+    htmltools::p(class = "kit-hint",
+      "Claude \u6703\u5148\u5217\u5c0d\u7167\u8868\u554f\u4f60\uff0c\u53ea\u8907\u88fd\u4e0d\u79fb\u52d5\uff0c\u820a\u8cc7\u6599\u593e\u4fdd\u7559\u3002"))
+}

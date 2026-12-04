@@ -96,6 +96,34 @@ load_all_projects <- function() {
 project_tabs <- c(start = "\u958b\u59cb", p1 = "\u7b2c 1 \u671f \u63a2\u7d22",
                   p2 = "\u7b2c 2 \u671f \u5f62\u6210", p3 = "\u7b2c 3 \u671f \u4fee\u8a02",
                   log = "\u7d00\u9304\u8207\u539f\u59cb\u6a94")
+# LaTeX is drawn by the MathJax that the mathjaxr package ships, so
+# nothing is fetched from the internet. Without it the TeX shows as written.
+#' @importFrom mathjaxr preview_rd
+#' @noRd
+math_head <- function() {
+  dir <- system.file("doc", "mathjax", package = "mathjaxr")
+  if (!nzchar(dir) || !file.exists(file.path(dir, "tex-chtml.js"))) return(NULL)
+  shiny::addResourcePath("th-mathjax", dir)
+  htmltools::tagList(
+    htmltools::tags$script(htmltools::HTML(math_js)),
+    htmltools::tags$script(src = "th-mathjax/tex-chtml.js", id = "MathJax-script", async = NA))
+}
+
+math_js <- "
+window.MathJax = { tex: { inlineMath: [['\\\\(', '\\\\)']], displayMath: [['\\\\[', '\\\\]']], tags: 'ams' },
+  options: { processHtmlClass: 'th-math', ignoreHtmlClass: 'tex2jax_ignore|th-chat-user|th-raw' },
+  startup: { typeset: false } };
+// typeset the formulas of each output Shiny redraws
+$(document).on('shiny:value', function(e){
+  setTimeout(function(){
+    if (window.MathJax && MathJax.typesetPromise) {
+      var el = document.getElementById(e.name);
+      MathJax.typesetPromise(el ? [el] : undefined).catch(function(){});
+    }
+  }, 30);
+});
+"
+
 # tabs of earlier versions, for old addresses and bookmarks
 old_tabs <- c(tree = "p1", report = "p1", paper = "p2", export = "p3")
 
@@ -114,6 +142,7 @@ app_ui <- function(request) {
     htmltools::tags$script(htmltools::HTML(reconnect_js)),
     htmltools::tags$script(htmltools::HTML(folder_js)),
     htmltools::tags$script(htmltools::HTML(flow_js)),
+    math_head(),
     htmltools::tags$style(htmltools::HTML(flow_css)),
     htmltools::tags$script(htmltools::HTML(summary_js)),
     htmltools::tags$style(htmltools::HTML(summary_css)),
@@ -139,6 +168,7 @@ app_ui <- function(request) {
       id = "tabs", type = "hidden",
       shiny::tabPanel("\u6240\u6709\u5c08\u6848", value = "home", home_ui()),
       shiny::tabPanel(project_tabs[["start"]], value = "start",
+        shiny::uiOutput("layout_note_start"),
         shiny::uiOutput("flow_start"),
         shiny::uiOutput("overview"),
         intake_start_ui(),
@@ -175,6 +205,7 @@ app_ui <- function(request) {
         htmltools::hr(),
         intake_review_ui()),
       shiny::tabPanel(project_tabs[["log"]], value = "log",
+        shiny::uiOutput("layout_note_log"),
         htmltools::h4("\u7d00\u9304\uff08log.md\uff09"),
         htmltools::p(class = "kit-hint", "\u65b0\u7684\u5728\u4e0a\u9762\u3002\u53ef\u4ee5\u641c\u5c0b\u3002"),
         DT::DTOutput("log_table"),
@@ -552,6 +583,53 @@ app_server <- function(poll_ms) {
       auto_set(p$path, isTRUE(input$auto_toggle$on))
       step_state(list(runs = step_runs(p), auto = auto_get(chat_dir(p$path))))
     })
+    # rigor and skipping write plan.md and log.md: from this computer only,
+    # and not while Claude may be writing them
+    project_write_ok <- function(p) {
+      if (!local_request(session$request)) {
+        notify("\u53ea\u80fd\u5f9e\u672c\u6a5f\u6539\u3002", "error"); return(FALSE)
+      }
+      if (chat_running(chat_dir(p$path))) {
+        notify("Claude \u6b63\u5728\u505a\u4e8b\uff0c\u7b49\u5b83\u505a\u5b8c\u518d\u6539\u3002", "warning"); return(FALSE)
+      }
+      TRUE
+    }
+    shiny::observeEvent(input$rigor_set, {
+      p <- cur(); shiny::req(p$state == "ok")
+      if (!project_write_ok(p)) return()
+      r <- tryCatch(rigor_set(p$path, input$rigor_set$level), error = function(e) e)
+      if (inherits(r, "error")) notify(conditionMessage(r), "error")
+      else if (isTRUE(r)) notify(paste0("\u56b4\u683c\u5ea6\u6539\u6210\u300c",
+        rigor_labels[[input$rigor_set$level]], "\u300d\uff0c\u5beb\u9032 plan.md \u548c log.md\u3002"))
+    })
+    skip_target <- shiny::reactiveVal(NULL)
+    shiny::observeEvent(input$step_skip, {
+      p <- cur(); shiny::req(p$state == "ok")
+      if (!project_write_ok(p)) return()
+      id <- input$step_skip$id
+      if (isTRUE(input$step_skip$undo)) {
+        r <- tryCatch(step_skip(p$path, id, undo = TRUE), error = function(e) e)
+        if (inherits(r, "error")) notify(conditionMessage(r), "error")
+        return()
+      }
+      s <- flow_steps(p); i <- match(id, s$id); shiny::req(!is.na(i))
+      skip_target(id)
+      shiny::showModal(shiny::modalDialog(
+        title = paste0("\u8df3\u904e\uff1a", s$label[i]), easyClose = TRUE,
+        shiny::textInput("skip_reason", "\u70ba\u4ec0\u9ebc\u8df3\u904e\uff08\u4e00\u53e5\uff09", "", width = "100%"),
+        htmltools::p(class = "kit-hint",
+          "\u6703\u5beb\u9032 log.md\uff08SKIP\uff09\uff0c\u4e4b\u5f8c\u53ef\u4ee5\u6309\u300c\u6062\u5fa9\u300d\u6539\u56de\u4f86\u3002"),
+        footer = htmltools::tagList(shiny::modalButton("\u53d6\u6d88"),
+          kitDesign::kit_button("skip_ok", "\u8df3\u904e", kind = "primary"))))
+    })
+    shiny::observeEvent(input$skip_ok, {
+      p <- cur(); shiny::req(p$state == "ok", skip_target())
+      if (!project_write_ok(p)) return()
+      r <- tryCatch(step_skip(p$path, skip_target(), input$skip_reason %||% ""), error = function(e) e)
+      if (inherits(r, "error")) return(notify(conditionMessage(r), "error"))
+      skip_target(NULL)
+      shiny::removeModal()
+    })
     output$flow_start <- flow_out(0)
     output$flow_p1 <- flow_out(1)
     output$flow_p2 <- flow_out(2)
@@ -594,6 +672,19 @@ app_server <- function(poll_ms) {
     output$tree_list <- shiny::renderUI(tree_list_ui(ok_cur()))
     output$tree_svg <- shiny::renderUI(tree_svg(ok_cur()))
 
+    # files kept where treehouse does not look; checked when the project's
+    # files change, not on every poll
+    layout_now <- shiny::reactive({
+      p <- ok_cur()
+      tryCatch(layout_check(p$path), error = function(e) NULL)
+    })
+    layout_out <- function() shiny::renderUI({
+      p <- ok_cur()
+      layout_ui(layout_now(), busy = isTRUE(p$busy))
+    })
+    output$layout_note_log <- layout_out()
+    output$layout_note_start <- layout_out()
+
     output$log_table <- DT::renderDT({
       p <- ok_cur()
       # log.md is appended in time order, so within a day the later line is newer
@@ -612,18 +703,37 @@ app_server <- function(poll_ms) {
                  normalizePath(root, mustWork = FALSE))
       mdf <- file.path(root, c("derived.md", "CHECKS.md"))
       mdf <- mdf[file.exists(mdf)]
+      cards <- object_cards(p$path)
+      notes <- paper_notes(p$path)
+      kind_cards <- function(k) Filter(function(c) c$kind == k, cards)
+      fig_cards <- kind_cards("figure")
+      fig_card <- function(stem) Filter(function(c) c$label == stem, fig_cards)[1][[1]]
       htmltools::tagList(
+        htmltools::p(class = "kit-hint",
+          "\u6bcf\u500b\u7269\u4ef6\u7684\u6a19\u984c\u3001\u8aaa\u660e\uff08note\uff09\u548c\u639b\u5728\u54ea\u7247\u8449\u5b50\uff0c\u5beb\u5728 ",
+          htmltools::code("report/objects/<\u6a19\u7c64>.md"),
+          "\uff1b\u516c\u5f0f\u63a8\u5c0e\u3001\u6f14\u7b97\u6cd5\u548c\u7a0b\u5f0f\u7247\u6bb5\u4e5f\u5beb\u5728\u90a3\u88e1\u3002\u7a3f\u5b50\u88e1\u7684 apa-note \u4e5f\u6703\u986f\u793a\u3002"),
         htmltools::h4("\u5716"),
         htmltools::p(class = "kit-hint",
           "\u8cc7\u6599\u5716\u8981\u6709\u8cc7\u6599\u6a94\u548c\u756b\u5716\u7a0b\u5f0f\uff1b\u6d41\u7a0b\u5716\u8981\u6709\u53ef\u7de8\u8f2f\u7684\u539f\u59cb\u6a94\uff08.pptx\u3001Mermaid \u6216 DiagrammeR\uff09\u3002"),
         if (!nrow(fig)) htmltools::p(class = "kit-hint", "\u9084\u6c92\u6709\u5716\u3002") else
           # figures that cannot be traced come first
-          lapply(order(fig$ok), function(i) figure_block(p$path, fig[i, ])),
+          lapply(order(fig$ok), function(i) figure_block(p$path, fig[i, ],
+            card = fig_card(fig$stem[i]), note = notes[fig$stem[i]])),
         htmltools::h4("\u8868"),
-        if (!length(ptab)) htmltools::p(class = "kit-hint", "\u7a3f\u5b50\u88e1\u9084\u6c92\u6709\u8868\uff08\u7b2c 2 \u671f\u5beb\u5728 paper/figures-tables.qmd\uff09\u3002")
-        else lapply(ptab, function(t) htmltools::div(class = "th-ptable",
+        if (!length(ptab) && !length(kind_cards("table")))
+          htmltools::p(class = "kit-hint", "\u7a3f\u5b50\u88e1\u9084\u6c92\u6709\u8868\uff08\u7b2c 2 \u671f\u5beb\u5728 paper/figures-tables.qmd\uff09\u3002"),
+        lapply(ptab, function(t) htmltools::div(class = "th-ptable",
           htmltools::h5(if (nzchar(t$caption)) t$caption else t$file),
-          safe_markdown(t$md))),
+          safe_markdown(t$md),
+          object_note(if (nzchar(t$note)) t$note else if (nzchar(t$label)) notes[t$label] else NA))),
+        lapply(kind_cards("table"), function(c) object_block(p$path, c)),
+        lapply(c("equation", "algorithm", "code"), function(k) {
+          ks <- kind_cards(k)
+          htmltools::tagList(htmltools::h4(object_labels[[k]]),
+            if (!length(ks)) htmltools::p(class = "kit-hint", "\u9084\u6c92\u6709\u3002")
+            else lapply(ks[order(vapply(ks, function(c) c$ok, TRUE))], function(c) object_block(p$path, c)))
+        }),
         htmltools::h4("\u5831\u544a"),
         if (nzchar(rel)) htmltools::p(class = "kit-hint", "\u986f\u793a\u6700\u65b0\u7684\u7248\u672c\uff1a", htmltools::code(paste0("report/", rel, "/"))),
         if (!length(mdf) && !length(rtab)) htmltools::p(class = "kit-hint", "report/ \u88e1\u9084\u6c92\u6709\u5831\u544a\u3002"),
@@ -825,7 +935,7 @@ log_display <- function(lg) {
   out
 }
 
-figure_block <- function(path, row) {
+figure_block <- function(path, row, card = NULL, note = NA) {
   imgs <- strsplit(row$image, ", ")[[1]]
   png <- imgs[grepl("\\.(png|jpe?g|svg)$", imgs, ignore.case = TRUE)][1]
   img <- NULL
@@ -838,8 +948,12 @@ figure_block <- function(path, row) {
   }
   chk <- function(has, title, what) kitDesign::kit_check(if (has) "ok" else "todo",
     if (has) title else sub("^\u6709", "\u7f3a", title), why = if (has) what else "")
+  cap <- if (!is.null(card) && nzchar(card$caption)) card$caption else ""
+  if (!is.null(card) && nzchar(card$note)) note <- card$note
   htmltools::div(
-    htmltools::h5(row$stem, if (!row$ok) " \u00b7 \u627e\u4e0d\u5230\u4f86\u6e90\u6a94"),
+    htmltools::h5(row$stem, if (nzchar(cap)) paste0("\uff1a", cap),
+                  if (!row$ok) " \u00b7 \u627e\u4e0d\u5230\u4f86\u6e90\u6a94",
+                  if (!is.null(card) && nzchar(card$leaf)) htmltools::span(class = "th-obj-leaf", paste("\u8449\u5b50", card$leaf))),
     htmltools::div(class = "th-figrow",
       if (!is.null(img)) img else htmltools::p(class = "kit-hint", "\u9084\u6c92\u6709\u5716\u6a94\u3002"),
       # a figure with an editable source is a diagram; otherwise a data figure
@@ -850,8 +964,43 @@ figure_block <- function(path, row) {
         chk(nzchar(row$image), "\u6709\u5716\u6a94", row$image),
         chk(nzchar(row$data), "\u6709\u8cc7\u6599\u6a94\uff08report/figdata/\uff09", row$data),
         chk(nzchar(row$script), "\u6709\u756b\u5716\u7a0b\u5f0f", row$script)
-      ))
+      )),
+    object_note(note)
   )
+}
+
+# the note under an object, as APA prints it
+object_note <- function(note) {
+  note <- as.character(note %||% NA)[1]
+  if (is.na(note) || !nzchar(trimws(note))) return(NULL)
+  htmltools::p(class = "th-obj-note", htmltools::em("Note."), " ", sub("^NoNote\\s*", "", note))
+}
+
+# one object card: table, equation, algorithm or code
+object_block <- function(path, card) {
+  chk <- function(k) kitDesign::kit_check(if (k$has) "ok" else "todo",
+    if (k$has) k$title else paste0("\u7f3a\uff1a", k$title), why = k$what)
+  shown <- switch(card$kind,
+    equation = htmltools::div(class = "th-obj-math", safe_markdown(card$body)),
+    algorithm = htmltools::tags$pre(class = "th-obj-pre", card$body),
+    # no whitespace between pre and code, or the first line is indented
+    code = htmltools::tags$pre(class = "th-obj-pre", htmltools::HTML(paste0("<code>",
+      htmltools::htmlEscape(object_code(path, card)), "</code>"))),
+    table = {
+      src <- strsplit(card$source, ",\\s*")[[1]][1]
+      if (!is.na(src) && grepl("\\.csv$", src) && file.exists(file.path(path, src)))
+        htmltools::div(class = "th-csv", csv_table(file.path(path, src)))
+      else if (nzchar(card$body)) safe_markdown(card$body)
+    },
+    NULL)
+  htmltools::div(class = "th-obj",
+    htmltools::h5(card$label, if (nzchar(card$caption)) paste0("\uff1a", card$caption),
+      if (!card$ok) " \u00b7 \u627e\u4e0d\u5230\u4f86\u6e90\u6a94",
+      if (nzchar(card$leaf)) htmltools::span(class = "th-obj-leaf", paste("\u8449\u5b50", card$leaf))),
+    shown,
+    object_note(card$note),
+    kitDesign::kit_checklist(lapply(card$checks, chk)),
+    htmltools::p(class = "kit-hint", htmltools::code(card$file)))
 }
 
 base64enc_file <- function(f) {

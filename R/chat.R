@@ -645,7 +645,8 @@ line_diff <- function(old, new, context = 2L, max_cells = 4e6) {
 # Markdown from Claude, made safe: raw HTML is shown as text and only web and
 # mail links stay links.
 safe_markdown <- function(text) {
-  lines <- strsplit(text %||% "", "\n", fixed = TRUE)[[1]]
+  pm <- math_protect(text %||% "")
+  lines <- strsplit(pm$text, "\n", fixed = TRUE)[[1]]
   fence <- FALSE
   for (i in seq_along(lines)) {
     if (grepl("^\\s*(```|~~~)", lines[i])) { fence <- !fence; next }
@@ -664,7 +665,69 @@ safe_markdown <- function(text) {
   # a wide table scrolls sideways inside its own box, not the page
   html <- gsub("<table>", '<div class="th-tscroll"><table>', html, fixed = TRUE)
   html <- gsub("</table>", "</table></div>", html, fixed = TRUE)
-  htmltools::HTML(html)
+  htmltools::HTML(math_restore(html, pm$math))
+}
+
+# LaTeX in Markdown: $$...$$, \[...\], \(...\) and $...$ are taken out
+# before the Markdown is rendered (so _ and \ stay as written) and put back
+# as \( \) or \[ \] spans for MathJax. Code blocks and inline code are
+# left alone.
+math_protect <- function(text) {
+  math <- list()
+  put <- function(tex, display) {
+    math[[length(math) + 1]] <<- list(tex = tex, display = display)
+    paste0("THMATH", length(math), "X")
+  }
+  sub_all <- function(x, re, display) {
+    m <- gregexpr(re, x, perl = TRUE)
+    hits <- regmatches(x, m)[[1]]
+    if (!length(hits)) return(x)
+    parts <- regmatches(x, m, invert = TRUE)[[1]]
+    tex <- vapply(hits, function(h) sub(re, "\\1", h, perl = TRUE), "", USE.NAMES = FALSE)
+    out <- parts[1]
+    for (k in seq_along(hits)) out <- paste0(out, put(tex[k], display), parts[k + 1])
+    out
+  }
+  one <- function(x) {
+    # inline code first, so math inside it is left alone
+    codes <- character()
+    m <- gregexpr("`+[^`]*`+", x)
+    cs <- regmatches(x, m)[[1]]
+    if (length(cs)) {
+      parts <- regmatches(x, m, invert = TRUE)[[1]]
+      x <- parts[1]
+      for (k in seq_along(cs)) { codes[k] <- cs[k]; x <- paste0(x, "THCODE", k, "X", parts[k + 1]) }
+    }
+    x <- sub_all(x, "(?s)\\$\\$(.+?)\\$\\$", TRUE)
+    x <- sub_all(x, "(?s)\\\\\\[(.+?)\\\\\\]", TRUE)
+    x <- sub_all(x, "(?s)\\\\\\((.+?)\\\\\\)", FALSE)
+    x <- sub_all(x, "(?<![\\\\$\\w])\\$(?=[^\\s$])([^$\\n]*?[^\\s$\\\\])\\$(?![\\w$])", FALSE)
+    for (k in rev(seq_along(codes))) x <- sub(paste0("THCODE", k, "X"), codes[k], x, fixed = TRUE)
+    x
+  }
+  lines <- strsplit(text, "\n", fixed = TRUE)[[1]]
+  if (!length(lines)) return(list(text = text, math = math))
+  fence <- grepl("^\\s*(```|~~~)", lines)
+  inside <- (cumsum(fence) %% 2 == 1) | fence
+  # runs of lines outside code fences are worked on together ($$ may span lines)
+  run <- cumsum(c(TRUE, diff(inside) != 0))
+  out <- vapply(split(seq_along(lines), run), function(ix) {
+    chunk <- paste(lines[ix], collapse = "\n")
+    if (inside[ix[1]]) chunk else one(chunk)
+  }, "")
+  list(text = paste(out, collapse = "\n"), math = math)
+}
+
+math_restore <- function(html, math) {
+  for (k in rev(seq_along(math))) {
+    m <- math[[k]]
+    tex <- htmltools::htmlEscape(trimws(m$tex))
+    rep <- if (m$display) paste0('<span class="th-math th-math-d">\\[', tex, '\\]</span>')
+           else paste0('<span class="th-math">\\(', tex, '\\)</span>')
+    html <- gsub(paste0("THMATH", k, "X"), rep, html, fixed = TRUE)
+  }
+  # a display formula alone in its paragraph does not need the paragraph
+  gsub('<p>(<span class="th-math th-math-d">.*?</span>)</p>', "\\1", html, perl = TRUE)
 }
 
 fmt_usd <- function(x) if (is.null(x) || is.na(x)) "" else sprintf("US$%.2f", x)

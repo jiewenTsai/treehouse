@@ -190,6 +190,13 @@ details > summary { color: #f8f8f2; }
 .th-chip-fail { border-color: #ff5555; color: #ff5555; background: transparent; }
 .th-chip-other { border-color: #f1fa8c; color: #f1fa8c; background: transparent; }
 .th-chip-none { border-style: dashed; color: var(--th-muted); }
+.th-obj { margin: 8px 0 16px 0; }
+.th-obj-leaf { font-size: .72rem; margin-left: 8px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--th-muted); color: var(--th-muted); font-weight: 400; }
+.th-obj-note { font-size: .85rem; margin: 4px 0 8px 0; }
+.th-obj-math { overflow-x: auto; padding: 6px 10px; border-left: 3px solid var(--th-muted); }
+.th-math-d { display: block; overflow-x: auto; margin: 6px 0; }
+.th-obj-pre { font-size: .8rem; max-height: 360px; overflow: auto; }
+.th-chip-skip { border-style: dotted; color: var(--th-muted); text-decoration: line-through; }
 .th-cd-track { background: var(--th-raise); border: none; }
 .th-cd-fill { background: #a3a8c3; }
 .th-cd-late .th-cd-fill { background: #f1fa8c; }

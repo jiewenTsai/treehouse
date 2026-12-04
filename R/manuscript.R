@@ -115,13 +115,21 @@ paper_tables <- function(path) {
       if (grepl("^\\s*\\|", x[i])) {
         j <- i
         while (j < length(x) && grepl("^\\s*\\|", x[j + 1])) j <- j + 1
-        cap <- ""
+        cap <- ""; note <- ""; label <- ""
         k <- j + 1
         while (k <= length(x) && !nzchar(trimws(x[k]))) k <- k + 1
-        if (k <= length(x) && grepl("^:\\s", x[k]))
-          cap <- trimws(gsub("\\{#[^}]*\\}", "", sub("^:\\s*", "", x[k])))
+        if (k <= length(x) && grepl("^:\\s", x[k])) {
+          a <- regmatches(x[k], regexpr("\\{[^}]*\\}", x[k]))
+          if (length(a)) {
+            m <- regmatches(a, regexec("apa-note\\s*=\\s*\"([^\"]*)\"", a))[[1]]
+            if (length(m)) note <- m[2]
+            m <- regmatches(a, regexpr("#[A-Za-z0-9_-]+", a))
+            if (length(m)) label <- sub("^#", "", m)
+          }
+          cap <- trimws(gsub("\\{[^}]*\\}", "", sub("^:\\s*", "", x[k])))
+        }
         if (j - i >= 1) out[[length(out) + 1]] <- list(file = basename(f), caption = cap,
-          md = paste(x[i:j], collapse = "\n"))
+          note = note, label = label, md = paste(x[i:j], collapse = "\n"))
         i <- j + 1
       } else i <- i + 1
     }

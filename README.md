@@ -1,10 +1,11 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.19.2, for the
-file format of mentor 8.1 to 8.6 (WITHDRAW lines from 8.1.2, the adversarial report from 8.2,
+mentor skills in Claude Code. Version 0.20.0, for the
+file format of mentor 8.1 to 8.7 (WITHDRAW lines from 8.1.2, the adversarial report from 8.2,
 the writing language and returned Word from 8.4, a new conversation per phase from 8.5,
-manuscripts from elsewhere and review rounds from 8.6).
+manuscripts from elsewhere and review rounds from 8.6, rigor, SKIP lines and object cards
+from 8.7).
 
 treehouse shows every project on one page: its phase, the 21-day countdown
 of phase 1, the decision point, the five gates and the one next action.
@@ -122,10 +123,12 @@ removes it from the list. treehouse never deletes a file.
 
 | File | Used for |
 |---|---|
-| `plan.md` | phase and start date, decision point, gate table, the tree (sub-claims, leaves, kill leaf, thresholds, objects), the writing language |
+| `plan.md` | phase and start date, decision point, gate table, the tree (sub-claims, leaves, kill leaf, thresholds, objects), the writing language, the rigor |
 | `status.yaml` | each leaf's state, the next action (written by mentor 8.1+) |
-| `log.md` | the log, and the lines that name each leaf; lines taken back by a WITHDRAW line are greyed out |
+| `log.md` | the log, and the lines that name each leaf; lines taken back by a WITHDRAW line are greyed out; SKIP lines (skipped steps) and the framing chosen |
 | `figures/`, `report/figdata/` | figure tracing: data + script for a data figure, an editable source for a diagram |
+| `report/objects/` | object cards: tables, equations (derivations), algorithms and code listings, with caption, note and leaf |
+| `framings.md` | the ten framings and the candidates, written by mentor-framing |
 | `paper/` | the draft files and their translations, `adversarial-report.md`, `coldread-report.md`, `gates-report.md`, `returned/` |
 | `source/`, `reviews/` | a manuscript from elsewhere; the rounds of review, each with `revision-map.md` and `response.md` once written |
 
@@ -147,9 +150,29 @@ removing the project from treehouse:
 
 The tree comes before the figures: a figure is the result of a leaf.
 
-A step is ticked when the files show it is done (a top and a kill leaf in
-plan.md, a gate passed, a file in `paper/`). The first step not done is
-marked ▶ and its button is highlighted. **執行** opens the chat panel and
+A step is ticked when the files show it is done (a framing chosen, a top
+and a kill leaf in plan.md, a gate passed, a file in `paper/`). The first
+step not done is marked ▶ and its button is highlighted.
+
+Not every paper needs every step. **嚴格度** above the steps sets plan.md's
+Rigor line: 嚴格 (a top journal), 標準 (a journal or a full conference
+paper; the default) or 輕量 (a conference abstract, a short paper). Steps
+that the level leaves optional are tagged 選填 and have **跳過**: you give a
+one-line reason and treehouse appends a SKIP line to log.md; **恢復** takes
+it back with a WITHDRAW line. Gate 1 and the kill leaf are required at every
+level. An optional step you passed over (a later step is done) is not
+marked ▶, and auto-run stops at an optional step for you to decide.
+
+| Step | 嚴格 | 標準 | 輕量 |
+|---|---|---|---|
+| the idea (framing) | 選填 | 選填 | 選填 |
+| the other leaves, Gate 2 | | | 選填 |
+| pyramid, Gate 3 | | | 選填 |
+| dots and skeleton read | | 選填 | 選填 |
+| adversarial pass | | 選填 | 選填 |
+| cold read, Gate 4 | | | 選填 |
+| you edit, Claude polishes | 選填 | 選填 | 選填 |
+| Gate 5 | | | 選填 | **執行** opens the chat panel and
 sends that step's request to Claude, who runs mentor; a step already done
 has **再做一次**. The gates ask Claude to run mentor-testing in a subagent,
 a fresh context that sees only the project files. "The idea" only fills the
@@ -167,6 +190,46 @@ inconclusive, described, dropped), and a leaf shows its object (→ Figure
 that name it, and two buttons: **跑這片** sends it to Claude, **改這片**
 fills the chat box for you to say what to change. A static picture of the
 tree is kept below the list as an overview.
+
+## Objects
+
+A leaf is shown by one object. The report tab lists five kinds:
+
+| Kind | Traced when it has |
+|---|---|
+| figure | an image, plus data and a script, or an editable diagram source |
+| table | its CSV and the program that writes it (or a table in the draft) |
+| equation (a derivation) | the steps, and a program that checks the result |
+| algorithm | the steps, and the program that runs it |
+| code listing | a file in the project, and lines that still exist |
+
+Besides figures, each object is a card in `report/objects/<label>.md`
+(`tbl-`, `eq-`, `alg-`, `code-`): a YAML header with `kind`, `caption`,
+`note`, `leaf`, `source` and `script`, and the derivation (LaTeX) or the
+steps in the body. A figure may have a card too, for its caption, note
+and leaf. The note is shown under the object as APA prints it (*Note.*);
+an `apa-note` in the draft is shown as well. A derivation can be a leaf of
+its own: its test is the derivation, and its check a numeric or symbolic
+one.
+
+## Where files go
+
+mentor's `references/files.md` fixes where every project file goes and in
+what form (plan.md's header and gate table, log lines, the report and its
+VERSION, object cards, the draft). treehouse reads those places and
+nothing else. When a project keeps files elsewhere (a report under
+`02_inputs/report/`, gate reports in a drafts folder, dated copies of
+plan.md, images outside `figures/`), the start and log tabs list each
+place and where it belongs, with **請 Claude 整理到標準位置**: Claude lists
+the moves for you to confirm, then copies (never moves or deletes) and logs
+each folder.
+
+## Math
+
+LaTeX in the draft, the report and Claude's replies is drawn as math:
+`$...$` inline, `$$...$$` for display, `\tag{}` numbers kept. MathJax comes
+with the mathjaxr package, so nothing is fetched from the internet; without
+it the TeX shows as written.
 
 ## Languages
 

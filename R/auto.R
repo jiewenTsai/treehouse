@@ -90,6 +90,9 @@ auto_check_one <- function(dir) {
     return(auto_stop(dir, a, paste0("\u300c", s$label[match(was, s$id)],
                                     "\u300d\u9084\u6c92\u5b8c\u6210\uff1aClaude \u53ef\u80fd\u5728\u7b49\u4f60\u56de\u7b54\u6216\u6c7a\u5b9a\uff0c\u770b\u5c0d\u8a71\u3002")))
   if (!length(i)) return(auto_stop(dir, a, "\u5168\u90e8\u6b65\u9a5f\u90fd\u505a\u5b8c\u4e86\u3002", off = TRUE))
+  if (s$optional[i])
+    return(auto_stop(dir, a, paste0("\u4e0b\u4e00\u6b65\u300c", s$label[i],
+      "\u300d\u662f\u9078\u586b\uff1a\u505a\u9084\u662f\u8df3\u904e\uff0c\u7531\u4f60\u6c7a\u5b9a\u3002")))
   if (s$act[i] != "send" || s$id[i] %in% auto_never)
     return(auto_stop(dir, a, paste0("\u4e0b\u4e00\u6b65\u300c", s$label[i], "\u300d\u8981\u4f60\u81ea\u5df1\u4f86\u3002")))
   if (a$count >= auto_max)
