@@ -120,3 +120,19 @@ test_that("symbols keep keys YAML would read as logicals", {
   expect_equal(unname(s[3]), "a response")
   expect_length(object_symbols_lines("kind: table"), 0)
 })
+
+test_that("paper_bare_math finds symbols written as plain text", {
+  d <- tempfile(); dir.create(file.path(d, "paper"), recursive = TRUE)
+  writeLines(c("---", "title: x_y", "---",
+    "Let c_ik = s_ik and λ_i be the slope.", "Already $c_{ik}$ and \\(a_i\\).",
+    "See `leaf_3a.R`, report/leaf_3a.R and [@cai_2011] {#sec-x_y}.",
+    "```{r}", "a_i <- 1", "```", "$$", "a_{il}", "$$", "Plain words only."),
+    file.path(d, "paper", "main.qmd"))
+  b <- paper_bare_math(d)
+  expect_equal(nrow(b), 1)
+  expect_equal(b$line, 4L)
+  expect_equal(b$hits, "c_ik s_ik λ_i")
+  expect_match(bare_math_prompt(b), "$c_{ik}$", fixed = TRUE)
+  expect_match(as.character(bare_math_ui(b)), "LaTeX")
+  expect_null(bare_math_ui(b[0, ]))
+})

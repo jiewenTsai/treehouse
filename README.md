@@ -161,7 +161,8 @@ that the level leaves optional are tagged 選填 and have **跳過**: you give a
 one-line reason and treehouse appends a SKIP line to log.md; **恢復** takes
 it back with a WITHDRAW line. Gate 1 and the kill leaf are required at every
 level. An optional step you passed over (a later step is done) is not
-marked ▶, and auto-run stops at an optional step for you to decide.
+marked ▶. Auto-run runs optional steps too; skip one first if you do not
+want it. With several treehouse windows open, only one sends the next step.
 
 | Step | 嚴格 | 標準 | 輕量 |
 |---|---|---|---|

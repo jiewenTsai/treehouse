@@ -282,3 +282,53 @@ object_symbols <- function(x) {
   x <- x[grepl(":", x)]
   stats::setNames(trimws(sub("^[^:]*:", "", x)), trimws(sub(":.*$", "", x)))
 }
+
+#' Symbols the draft writes as plain text
+#'
+#' Inline math must be LaTeX (`$c_{ik}$`); a symbol typed as plain text or
+#' Unicode (`c_ik`, `lambda_i` with a Greek letter, `s^2`) is not set as
+#' math here or in Word. Code, display math, inline math and labels are
+#' left out.
+#' @param path The project folder.
+#' @return A data frame: file, line, hits (the symbols found), text.
+#' @noRd
+paper_bare_math <- function(path) {
+  out <- data.frame(file = character(), line = integer(), hits = character(),
+                    text = character(), stringsAsFactors = FALSE)
+  d <- file.path(path, "paper")
+  if (!dir.exists(d)) return(out)
+  files <- list.files(d, "\\.qmd$", full.names = TRUE)
+  files <- files[!grepl("\\.[a-z]{2}(-[A-Za-z]{2,4})?\\.qmd$", basename(files))]
+  greek <- "\u0391-\u03a9\u03b1-\u03c9"
+  re <- paste0("(?<![A-Za-z0-9_/.\\\\-])[A-Za-z", greek, "][\u0302\u0303\u0304]?",
+               "(?:[_^](?:\\{[^}\\s]*\\}|[A-Za-z0-9", greek, "*]+))+",
+               "|[", greek, "][\u0302\u0303\u0304]?")
+  for (f in files) {
+    x <- read_lines_utf8(f)
+    fence <- grepl("^\\s*(```|~~~)", x)
+    inside <- (cumsum(fence) %% 2 == 1) | fence
+    if (length(x) && grepl("^---\\s*$", x[1])) {
+      e <- which(grepl("^---\\s*$", x))[2]
+      if (!is.na(e)) inside[seq_len(e)] <- TRUE
+    }
+    txt <- paste(ifelse(inside, "", x), collapse = "\n")
+    # take out what is math or markup already, keeping line breaks
+    blank <- function(t, pat) {
+      m <- gregexpr(pat, t, perl = TRUE)
+      regmatches(t, m) <- lapply(regmatches(t, m), function(h) gsub("[^\n]", " ", h))
+      t
+    }
+    for (pat in c("(?s)\\$\\$.+?\\$\\$", "(?s)\\\\\\[.+?\\\\\\]", "\\\\\\(.+?\\\\\\)",
+                  "\\$[^$\n]+\\$", "`+[^`]*`+", "\\{[^}\n]*\\}(?=\\s*$)", "\\{#[^}]*\\}",
+                  "\\[@[^]]*\\]", "@[A-Za-z0-9_:-]+", "\\]\\([^)]*\\)", "https?://\\S+",
+                  "<!--.*?-->", "\\{\\{<.*?>\\}\\}"))
+      txt <- blank(txt, pat)
+    y <- strsplit(txt, "\n", fixed = TRUE)[[1]]
+    for (i in seq_along(y)) {
+      h <- regmatches(y[i], gregexpr(re, y[i], perl = TRUE))[[1]]
+      if (length(h)) out[nrow(out) + 1, ] <- list(basename(f), i,
+        paste(unique(h), collapse = " "), trimws(x[i]))
+    }
+  }
+  out
+}

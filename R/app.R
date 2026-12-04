@@ -795,6 +795,7 @@ app_server <- function(poll_ms) {
             open = names(reps)[i] == "gates" &&
               any(vapply(p$plan$gates$state, gate_kind, "") == "fail")))),
         htmltools::h5("\u7a3f\u5b50\u5167\u6587"),
+        bare_math_ui(tryCatch(paper_bare_math(p$path), error = function(e) NULL), busy = isTRUE(p$busy)),
         if (is.na(md))
           htmltools::p(class = "kit-hint", "\u9084\u6c92\u6709 paper/main.qmd\uff1a\u7b2c 2 \u671f\u5beb\u6bb5\u843d\u6642\u624d\u6703\u6709\u3002")
         else htmltools::div(class = "th-manuscript", safe_markdown(md)),

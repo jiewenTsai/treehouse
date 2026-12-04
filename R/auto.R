@@ -1,6 +1,9 @@
 # Auto-run: when a step's turn ends and the step is done, send the next
-# step's request without waiting for the author. It stops wherever the
-# author has to decide something, and after a few turns in a row.
+# step's request without waiting for the author. Optional steps run too,
+# unless the author skipped them. It stops wherever the author has to decide
+# something, and after a few turns in a row. Several treehouse windows may
+# be open: a lock lets one look at a time, and a turn still running in
+# another window is waited for.
 
 auto_max <- 6L                       # turns in a row before it stops
 auto_never <- c("plan", "lang")      # steps the author always starts
@@ -52,7 +55,23 @@ auto_check <- function() {
   invisible(TRUE)
 }
 
+# Several treehouse windows may be open; each checks every ten seconds.
+# Only one at a time may look and send: the others wait for the next round.
+auto_lock <- function(dir) {
+  lk <- file.path(dir, "auto.lock")
+  if (dir.exists(lk)) {
+    age <- as.numeric(difftime(Sys.time(), file.mtime(lk), units = "secs"))
+    if (is.na(age) || age < 120) return(FALSE)
+    unlink(lk, recursive = TRUE)
+  }
+  dir.create(lk, showWarnings = FALSE)
+}
+
 auto_check_one <- function(dir) {
+  a <- auto_get(dir)
+  if (!a$on) return(invisible())
+  if (!auto_lock(dir)) return(invisible())
+  on.exit(unlink(file.path(dir, "auto.lock"), recursive = TRUE), add = TRUE)
   a <- auto_get(dir)
   if (!a$on) return(invisible())
   pf <- file.path(dir, "path.txt")
@@ -64,9 +83,13 @@ auto_check_one <- function(dir) {
   if (!length(turns)) return(invisible())
   last <- turns[length(turns)]
   if (identical(a$seen, last)) return(invisible())
-  a$seen <- last
   m <- read_json_file(turn_files(dir, last)$meta)
+  # a turn another window runs is still running here: wait for it
+  if (identical(m$status, "running")) return(invisible())
+  a$seen <- last
   if (!identical(m$origin, "auto")) a$count <- 0L
+  if (identical(m$subtype, "error_max_budget_usd"))
+    return(auto_stop(dir, a, "\u4e0a\u4e00\u8f2a\u8d85\u904e\u6bcf\u4e00\u8f2a\u7684\u9810\u7b97\u800c\u505c\u4e0b\uff08\u5c0d\u8a71\u7684\u8a2d\u5b9a\u53ef\u4ee5\u8abf\u9ad8\uff09\uff1b\u518d\u6309\u4e00\u6b21\u9019\u4e00\u6b65\u7684\u300c\u57f7\u884c\u300d\u63a5\u8457\u505a\u3002"))
   if (!identical(m$status, "done"))
     return(auto_stop(dir, a, "\u4e0a\u4e00\u8f2a\u6c92\u6709\u8dd1\u5b8c\uff0c\u770b\u5c0d\u8a71\u3002"))
   if (summary_needs_author(m$summary))
@@ -90,9 +113,6 @@ auto_check_one <- function(dir) {
     return(auto_stop(dir, a, paste0("\u300c", s$label[match(was, s$id)],
                                     "\u300d\u9084\u6c92\u5b8c\u6210\uff1aClaude \u53ef\u80fd\u5728\u7b49\u4f60\u56de\u7b54\u6216\u6c7a\u5b9a\uff0c\u770b\u5c0d\u8a71\u3002")))
   if (!length(i)) return(auto_stop(dir, a, "\u5168\u90e8\u6b65\u9a5f\u90fd\u505a\u5b8c\u4e86\u3002", off = TRUE))
-  if (s$optional[i])
-    return(auto_stop(dir, a, paste0("\u4e0b\u4e00\u6b65\u300c", s$label[i],
-      "\u300d\u662f\u9078\u586b\uff1a\u505a\u9084\u662f\u8df3\u904e\uff0c\u7531\u4f60\u6c7a\u5b9a\u3002")))
   if (s$act[i] != "send" || s$id[i] %in% auto_never)
     return(auto_stop(dir, a, paste0("\u4e0b\u4e00\u6b65\u300c", s$label[i], "\u300d\u8981\u4f60\u81ea\u5df1\u4f86\u3002")))
   if (a$count >= auto_max)
@@ -117,7 +137,7 @@ auto_ui <- function(a) {
       htmltools::tags$input(type = "checkbox", checked = if (a$on) NA,
         onchange = "Shiny.setInputValue('auto_toggle', {on: this.checked, n: Math.random()}, {priority: 'event'})"),
       htmltools::strong(" \u81ea\u52d5\u63a5\u7e8c"),
-      "\uff1a\u4e00\u6b65\u505a\u5b8c\uff0c\u81ea\u52d5\u9001\u51fa\u4e0b\u4e00\u6b65\uff1b\u9047\u5230\u8981\u4f60\u6c7a\u5b9a\u7684\u4e8b\u6703\u505c\uff0c\u6700\u591a\u9023\u8dd1 ", auto_max, " \u8f2a\u3002"),
+      "\uff1a\u4e00\u6b65\u505a\u5b8c\uff0c\u81ea\u52d5\u9001\u51fa\u4e0b\u4e00\u6b65\uff08\u9078\u586b\u7684\u4e5f\u505a\uff0c\u4e0d\u505a\u5c31\u5148\u6309\u300c\u8df3\u904e\u300d\uff09\uff1b\u9047\u5230\u8981\u4f60\u6c7a\u5b9a\u7684\u4e8b\u6703\u505c\uff0c\u6700\u591a\u9023\u8dd1 ", auto_max, " \u8f2a\u3002"),
     if (!is.null(a$note) && nzchar(a$note)) htmltools::div(class = "th-auto-note", a$note)
     else if (a$on) htmltools::div(class = "th-auto-note", "\u958b\u8457\u3002\u6309\u4e00\u6b21\u67d0\u4e00\u6b65\u7684\u300c\u57f7\u884c\u300d\u958b\u59cb\u3002"))
 }

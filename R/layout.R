@@ -110,3 +110,32 @@ layout_ui <- function(lc, busy = FALSE) {
     htmltools::p(class = "kit-hint",
       "Claude \u6703\u5148\u5217\u5c0d\u7167\u8868\u554f\u4f60\uff0c\u53ea\u8907\u88fd\u4e0d\u79fb\u52d5\uff0c\u820a\u8cc7\u6599\u593e\u4fdd\u7559\u3002"))
 }
+
+# the request that asks Claude to write the symbols as LaTeX
+bare_math_prompt <- function(bm) {
+  files <- unique(bm$file)
+  ex <- utils::head(unique(unlist(strsplit(bm$hits, " "))), 8)
+  paste0("\u7a3f\u5b50\u88e1\u6709 ", nrow(bm), " \u884c\u7684\u884c\u5167\u7b26\u865f\u5beb\u6210\u7d14\u6587\u5b57\u6216 Unicode\uff08\u4f8b\u5982 ",
+         paste(ex, collapse = "\u3001"), "\uff09\uff0c\u5728 paper/ ",
+         paste(files, collapse = "\u3001"), "\u3002\u628a\u5b83\u5011\u6539\u6210 LaTeX \u884c\u5167\u516c\u5f0f\uff1a",
+         "c_ik \u2192 $c_{ik}$\u3001\u03bb_i \u2192 $\\lambda_i$\u3001s_{l\u22121} \u2192 $s_{l-1}$\u3002",
+         "\u53ea\u6539\u7b26\u865f\uff0c\u4e0d\u6539\u6587\u5b57\uff1b\u4e00\u500b\u516c\u5f0f\u7684\u5404\u90e8\u5206\u5beb\u5728\u540c\u4e00\u500b $...$ \u88e1\u3002",
+         "\u6bcf\u500b\u6a94\u6539\u5b8c\u5728 log.md \u8a18\u4e00\u884c CHANGE\uff08part \u662f paper.math\uff09\u3002")
+}
+
+# the notice on the draft tab
+bare_math_ui <- function(bm, busy = FALSE) {
+  if (is.null(bm) || !nrow(bm)) return(NULL)
+  ex <- utils::head(bm, 4)
+  kitDesign::kit_callout(
+    htmltools::strong(sprintf("\u6709 %d \u884c\u7684\u884c\u5167\u7b26\u865f\u4e0d\u662f LaTeX", nrow(bm))),
+    htmltools::p(class = "kit-hint",
+      "\u7b26\u865f\u5beb\u6210\u7d14\u6587\u5b57\u6216 Unicode\uff08\u4f8b\u5982 c_ik\u3001\u03bb_i\uff09\uff0c\u9019\u88e1\u548c Word \u90fd\u4e0d\u6703\u6392\u6210\u516c\u5f0f\uff1b\u8981\u5beb\u6210 ",
+      htmltools::code("$c_{ik}$"), "\u3001", htmltools::code("$\\lambda_i$"), "\u3002"),
+    htmltools::tags$ul(lapply(seq_len(nrow(ex)), function(i) htmltools::tags$li(
+      htmltools::code(paste0(ex$file[i], ":", ex$line[i])), " ", ex$hits[i]))),
+    if (nrow(bm) > 4) htmltools::p(class = "kit-hint", sprintf("\u2026\u9084\u6709 %d \u884c\u3002", nrow(bm) - 4)),
+    if (!busy) htmltools::tags$button(type = "button", class = "btn btn-sm btn-warning th-step-btn",
+      `data-prompt` = bare_math_prompt(bm), `data-step` = "",
+      "\u8acb Claude \u6539\u6210 LaTeX"))
+}
