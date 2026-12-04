@@ -16,6 +16,22 @@
 
 summary_re <- "(?s)```treehouse[ \t]*\r?\n(.*?)\r?\n?```[ \t]*"
 summary_states <- c("pass", "fail", "done", "wait")
+# The status word is asked for in English, but Claude sometimes answers in
+# the user's language; a failure must not be read as "done". Checked in
+# this order, on the start of the value.
+summary_words <- list(
+  fail = c("fail", "not pass", "not clear", "\u6c92\u904e", "\u672a\u904e", "\u672a\u901a\u904e",
+           "\u4e0d\u901a\u904e", "\u6c92\u901a\u904e", "\u6c92\u6709\u901a\u904e", "\u5931\u6557"),
+  wait = c("wait", "\u7b49"),
+  pass = c("pass", "ok", "clear", "\u901a\u904e", "\u904e\u4e86", "\u6210\u529f"),
+  done = c("done", "\u5b8c\u6210", "\u505a\u5b8c"))
+# a status that cannot be read waits for the author, the safe side
+summary_state <- function(x) {
+  x <- tolower(trimws(x %||% ""))
+  if (!nzchar(x)) return(NULL)
+  for (k in names(summary_words)) if (any(startsWith(x, summary_words[[k]]))) return(k)
+  "wait"
+}
 
 #' Read the summary block at the end of Claude's reply
 #' @param text Claude's reply.
@@ -29,13 +45,13 @@ turn_summary <- function(text) {
   if (!length(m)) return(NULL)
   body <- sub(summary_re, "\\1", m[length(m)], perl = TRUE)
   lines <- trimws(strsplit(body, "\r?\n")[[1]])
-  keyed <- grepl("^[A-Za-z]+[ \t]*:", lines)
+  # a full-width colon after the key is read too
+  keyed <- grepl("^[A-Za-z]+[ \t]*(:|\uff1a)", lines)
   key <- tolower(sub("^([A-Za-z]+).*$", "\\1", lines))
-  val <- trimws(sub("^[A-Za-z]+[ \t]*:", "", lines))
+  val <- trimws(sub("^[A-Za-z]+[ \t]*(:|\uff1a)", "", lines))
   get <- function(k) { v <- val[keyed & key == k]; v[nzchar(v)] }
   one <- function(k) { v <- get(k); if (length(v)) v[1] }
-  st <- tolower(one("status") %||% "")
-  out <- list(status = if (st %in% summary_states) st,
+  out <- list(status = summary_state(one("status")),
               result = one("result"), ask = one("ask"),
               options = as.list(utils::head(get("option"), 6)), suggest = one("suggest"))
   if (is.null(out$status) && length(out$options)) out$status <- "wait"
@@ -80,7 +96,8 @@ summary_note <- paste(
   "ask: the one question for the user, if any;",
   "option: one line per choice, at most four, if there are choices;",
   "suggest: your recommendation and why, in one line.",
-  "Write the values in the user's language and leave out lines that do not apply.",
+  "Keep the five keys and the status word in English, each followed by a plain colon (:);",
+  "write the other values in the user's language and leave out lines that do not apply.",
   "Put every question for the user in this block, not only in the text above it.")
 
 summary_css <- "

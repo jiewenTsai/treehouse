@@ -31,7 +31,8 @@ A list: the format, the problems Quarto reported (character) and
   the log.
 }
 \description{
-Copies the project to a temporary folder and renders paper/main.qmd there
+Copies the project (less its package library and the files brought in
+from outside) to a temporary folder and renders paper/main.qmd there
 with Quarto, so the project folder is not touched. The format follows
 main.qmd (see [word_format()]): a Chinese manuscript (`lang: zh-...`) gets
 the layout of the Bulletin of Educational Psychology; otherwise apaquarto

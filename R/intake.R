@@ -5,12 +5,41 @@
 
 intake_types <- c("pdf", "docx", "md", "txt")
 
-# A file name safe on every system, with a time stamp in front
+# A file name safe on every system, with a time stamp in front. Letters and
+# digits of any language stay (a Chinese name is still readable) when this
+# system can write them; spaces, brackets, punctuation and the signs a file
+# system refuses become "-". Done on code points, so it does not depend on
+# the locale the way a regular expression does.
 intake_stem <- function(name) {
-  base <- tools::file_path_sans_ext(basename(name))
-  base <- gsub("[^A-Za-z0-9_.-]+", "-", base)
-  base <- gsub("^-+|-+$", "", base)
-  paste0(format(Sys.time(), "%Y%m%d-%H%M%S"), "-", if (nzchar(base)) base else "file")
+  base <- enc2utf8(tools::file_path_sans_ext(basename(name)))
+  cp <- tryCatch(utf8ToInt(base), error = function(e) NA_integer_)
+  if (anyNA(cp)) cp <- integer()
+  ascii <- cp < 128L
+  # another language only where the system can name a file in it
+  native <- isTRUE(l10n_info()[["UTF-8"]]) || !is.na(iconv(base, "UTF-8", ""))
+  bad <- (ascii & !cp %in% c(48:57, 65:90, 97:122, 95L, 46L, 45L)) |
+    (!ascii & !native) | cp == 0xA0L |
+    (cp >= 0x2000L & cp <= 0x206FL) |      # general punctuation, zero width
+    (cp >= 0x3000L & cp <= 0x303FL) |      # CJK punctuation, wide space
+    (cp >= 0xFE00L & cp <= 0xFE6FL) |      # variation selectors, small forms
+    (cp >= 0xFF00L & cp <= 0xFF0FL) | (cp >= 0xFF1AL & cp <= 0xFF20L) |
+    (cp >= 0xFF3BL & cp <= 0xFF40L) | (cp >= 0xFF5BL & cp <= 0xFF65L)
+  cp[bad] <- 45L
+  cp <- cp[!(cp == 45L & c(FALSE, utils::head(cp, -1) == 45L))]   # one "-" in a row
+  while (length(cp) && cp[1] == 45L) cp <- cp[-1]
+  while (length(cp) && cp[length(cp)] == 45L) cp <- cp[-length(cp)]
+  base <- if (length(cp)) intToUtf8(cp) else "file"
+  paste0(format(Sys.time(), "%Y%m%d-%H%M%S"), "-", base)
+}
+
+# A path in dir that no file has yet: stem.ext, then stem-2.ext, and so on.
+# A Word file also needs the name of its text copy to be free.
+intake_free <- function(dir, stem, ext) {
+  taken <- function(s) file.exists(file.path(dir, paste0(s, ".", ext))) ||
+    (ext == "docx" && file.exists(file.path(dir, paste0(s, ".md"))))
+  s <- stem; i <- 1L
+  while (taken(s)) { i <- i + 1L; s <- paste0(stem, "-", i) }
+  file.path(dir, paste0(s, ".", ext))
 }
 
 # Copy one file into dir; a Word file also gets a markdown copy beside it,
@@ -20,8 +49,8 @@ intake_one <- function(path, dir, file, name, bin = quarto_bin()) {
   if (!ext %in% intake_types)
     stop("\u53ea\u6536 PDF\u3001Word\uff08.docx\uff09\u3001.md \u6216 .txt\uff1a", name, call. = FALSE)
   dir.create(dir, recursive = TRUE, showWarnings = FALSE)
-  out <- file.path(dir, paste0(intake_stem(name), ".", ext))
-  if (!file.copy(file, out, overwrite = TRUE)) stop("\u5b58\u4e0d\u9032\u53bb\uff1a", name, call. = FALSE)
+  out <- intake_free(dir, intake_stem(name), ext)
+  if (!file.copy(file, out, overwrite = FALSE)) stop("\u5b58\u4e0d\u9032\u53bb\uff1a", name, call. = FALSE)
   md <- NA_character_
   if (ext == "docx" && nzchar(bin)) {
     m <- sub("\\.docx$", ".md", out)

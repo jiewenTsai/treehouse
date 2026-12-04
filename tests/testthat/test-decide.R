@@ -21,6 +21,16 @@ test_that("the summary block is read, hidden from the text and drawn as a card",
   expect_false(summary_needs_author(ok))
   expect_null(turn_summary("no block here"))
   expect_null(turn_summary(NULL))
+  # a full-width colon and a status in the user's language are read; a
+  # failure is never shown as done, and an unknown status waits
+  zh <- turn_summary("```treehouse\nstatus\uff1a\u6c92\u904e\nresult\uff1a\u95dc\u5361 4 \u6c92\u904e\n```")
+  expect_equal(zh$status, "fail")
+  expect_match(zh$result, "4")
+  expect_equal(turn_summary("```treehouse\nstatus: \u672a\u901a\u904e\n```")$status, "fail")
+  expect_equal(turn_summary("```treehouse\nstatus: \u901a\u904e\n```")$status, "pass")
+  expect_equal(turn_summary("```treehouse\nstatus: Fail (D18)\n```")$status, "fail")
+  expect_equal(turn_summary("```treehouse\nstatus: \u4e0d\u78ba\u5b9a\n```")$status, "wait")
+  expect_null(turn_summary("```treehouse\nresult: only a result\n```")$status)
   # the note goes to Claude with the rest
   expect_true(any(grepl("info string is treehouse", chat_args(chat_defaults), fixed = TRUE)))
 })

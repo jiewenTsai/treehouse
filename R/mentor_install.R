@@ -8,7 +8,8 @@ th_mentor_repo <- "jiewenTsai/mentor-skill"
 th_mentor_skills <- c("mentor", "mentor-framing", "mentor-testing", "mentor-writing",
                       "mentor-voice", "mentor-coldread")
 
-th_claude_dir <- function() getOption("treehouse.claude_dir", file.path(path.expand("~"), ".claude"))
+# Claude Code's folder: in the user's folder (USERPROFILE on Windows)
+th_claude_dir <- function() getOption("treehouse.claude_dir", file.path(home_dir(), ".claude"))
 
 # The folder of a mentor installed with /plugin install, or ""
 find_mentor_plugin <- function(claude_dir = th_claude_dir()) {

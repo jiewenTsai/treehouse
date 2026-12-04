@@ -48,9 +48,11 @@ flow_steps <- function(p) {
   has <- function(f) started && file.exists(file.path(p$path, "paper", f))
   lang <- if (started) manuscript_lang(p) else NA_character_
   ph <- p$plan$phase$number %||% NA
-  # the plan is ready for Gate 1 once it has a top and a kill leaf
-  planned <- started && !is.na(p$plan$top %||% NA) &&
-    isTRUE(any(p$leaves$kill))
+  # the plan is ready for Gate 1 once it has a top and a kill leaf with a
+  # test; the blank template (an empty TOP line, "1a test:") does not count
+  filled <- function(x) !is.na(x) & nzchar(trimws(x)) & !grepl("^\\[", trimws(x))
+  planned <- started && isTRUE(filled(p$plan$top %||% NA)) &&
+    isTRUE(any(p$leaves$kill & filled(p$leaves$test)))
   s <- data.frame(
     phase = c(0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4),
     id = c("create", "idea", "plan", "gate1", "kill", "leaves", "pyramid",

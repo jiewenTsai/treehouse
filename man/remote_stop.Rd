@@ -11,6 +11,11 @@ remote_stop(path, cfg = chat_config())
 
 \item{cfg}{Settings from [chat_config()].}
 }
+\value{
+Invisibly, TRUE when the conversation id came back (the chat
+  here goes on from what was said remotely), FALSE when it did not, NA
+  when the chat was not open remotely.
+}
 \description{
 Stops the background session, keeps its conversation id for the chat
 here, and removes it from Claude Code's list.

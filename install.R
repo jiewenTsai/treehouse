@@ -79,7 +79,14 @@ local({
   }
 
   # 1. Which channel
+  # the user's folder: on Windows R's "~" is Documents, Claude Code and
+  # treehouse use USERPROFILE (a copy older versions left in Documents is
+  # used while it is the only one)
   home <- file.path(path.expand("~"), ".treehouse")
+  up <- Sys.getenv("USERPROFILE")
+  if (.Platform$OS.type == "windows" && nzchar(up) &&
+      (dir.exists(file.path(up, ".treehouse")) || !dir.exists(home)))
+    home <- file.path(up, ".treehouse")
   keep <- file.path(home, "channel")
   channel <- tolower(Sys.getenv("TREEHOUSE_CHANNEL", ""))
   if (!nzchar(channel) && file.exists(keep)) channel <- tolower(trimws(readLines(keep, warn = FALSE)[1]))
@@ -149,14 +156,30 @@ local({
   pkgs <- sub("^([A-Za-z0-9.]+).*$", "\\1", items)
   mins <- ifelse(grepl(">=", items), sub("^.*>= *([0-9.-]+).*$", "\\1", items), NA)
   base <- rownames(utils::installed.packages(priority = "base"))
-  todo <- pkgs[vapply(seq_along(pkgs), function(i) {
-    if (pkgs[i] %in% base) return(FALSE)
+  outdated <- function(i) {
     v <- tryCatch(as.character(utils::packageVersion(pkgs[i])), error = function(e) NA_character_)
     is.na(v) || (!is.na(mins[i]) && package_version(v) < package_version(mins[i]))
-  }, logical(1))]
+  }
+  todo <- pkgs[vapply(seq_along(pkgs), function(i) !pkgs[i] %in% base && outdated(i), logical(1))]
+  # install.packages() only warns when a package fails; keep what it said,
+  # so a failed install is not taken for a finished one
+  install_quiet <- function(...) {
+    said <- character()
+    withCallingHandlers(install.packages(...), warning = function(w) {
+      said <<- c(said, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    })
+    said
+  }
+  why <- function(said) if (length(said))
+    paste0("\nR \u7d66\u7684\u539f\u56e0\uff1a\n  ", paste(unique(said), collapse = "\n  ")) else ""
   if (length(todo)) {
     say("   \u5b89\u88dd\u9700\u8981\u7684\u5957\u4ef6\uff1a", paste(todo, collapse = ", "))
-    install.packages(todo, lib = lib, repos = repos)
+    said <- install_quiet(todo, lib = lib, repos = repos)
+    left <- todo[vapply(match(todo, pkgs), outdated, logical(1))]
+    if (length(left))
+      stop("\u9019\u4e9b\u5957\u4ef6\u6c92\u6709\u88dd\u597d\uff1a", paste(left, collapse = ", "),
+           "\u3002\u6aa2\u67e5\u7db2\u8def\u5f8c\u518d\u8cbc\u4e00\u6b21\u5b89\u88dd\u6307\u4ee4\u3002", why(said), call. = FALSE)
   }
 
   same <- !is.na(have) && package_version(have) >= package_version(want) &&
@@ -168,11 +191,21 @@ local({
   } else {
     if ("package:treehouse" %in% search() || "treehouse" %in% loadedNamespaces())
       say("   \u9019\u500b R \u5df2\u7d93\u8f09\u5165 treehouse\uff1a\u88dd\u597d\u5f8c\u8acb\u91cd\u958b R")
-    install.packages(pkgdir, lib = lib, repos = NULL, type = "source")
+    # a lock left by an install that was cut short stops every later one
+    unlink(file.path(lib, "00LOCK-treehouse"), recursive = TRUE)
+    built <- function() file.mtime(file.path(lib, "treehouse", "DESCRIPTION"))
+    before <- built()
+    said <- install_quiet(pkgdir, lib = lib, repos = NULL, type = "source")
     now <- tryCatch(as.character(utils::packageVersion("treehouse", lib.loc = lib)),
                     error = function(e) NA_character_)
-    if (is.na(now) || package_version(now) < package_version(want))
-      stop("treehouse \u6c92\u6709\u88dd\u597d\u3002\u95dc\u6389 treehouse \u7684\u8996\u7a97\uff0c\u518d\u8cbc\u4e00\u6b21\u5b89\u88dd\u6307\u4ee4\u3002", call. = FALSE)
+    # the version alone cannot tell: a push to main keeps the number, so a
+    # failed install would leave the old copy looking right. R puts the old
+    # copy back when an install fails, so a copy that was not rewritten is
+    # a failed install (R's own warning is translated, so it is not matched)
+    failed <- is.na(built()) || (!is.na(before) && built() <= before)
+    if (failed || is.na(now) || package_version(now) < package_version(want))
+      stop("treehouse \u6c92\u6709\u88dd\u597d\u3002\u5982\u679c treehouse \u9084\u958b\u8457\uff0c\u5148\u95dc\u6389\u5b83\u7684\u8996\u7a97\uff0c\u518d\u8cbc\u4e00\u6b21\u5b89\u88dd\u6307\u4ee4\u3002",
+           why(said), call. = FALSE)
     say("   \u2714 treehouse ", now)
     if (is.na(sha)) unlink(sha_file) else writeLines(sha, sha_file)
   }

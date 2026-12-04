@@ -1,5 +1,5 @@
-# Remote Control: the project's chat opens to Remote Control, to use from another computer or the phone. treehouse starts
-# the same conversation (same tools, mentor plugin and system prompt) as a
+# Remote Control: the project's chat opens to Remote Control, to use from
+# another computer or the phone. treehouse starts the same conversation (same tools, mentor plugin and system prompt) as a
 # background Claude Code session with Remote Control on, named after the
 # project, and locks its own chat panel until the author takes it back.
 # Taking it back stops that session and keeps its conversation id, so the
@@ -25,12 +25,36 @@ claude_cli <- function(args, cfg = chat_config(), wd = NULL, timeout = 60) {
   paste(r$stdout, r$stderr, sep = "\n")
 }
 
-# the background sessions Claude Code knows about
-remote_agents <- function(cfg = chat_config(), all = FALSE) {
-  out <- tryCatch(claude_cli(c("agents", "--json", if (all) "--all"), cfg, timeout = 20),
+# the background sessions Claude Code knows about; NULL when it could not
+# be asked (no claude, no answer), which is not the same as none
+remote_agents <- function(cfg = chat_config(), all = FALSE, timeout = 20) {
+  out <- tryCatch(claude_cli(c("agents", "--json", if (all) "--all"), cfg, timeout = timeout),
                   error = function(e) "")
   js <- sub("^[^\\[]*", "", out)
-  tryCatch(jsonlite::fromJSON(js, simplifyVector = FALSE), error = function(e) list())
+  if (!grepl("^\\[", js)) return(NULL)
+  tryCatch(jsonlite::fromJSON(js, simplifyVector = FALSE), error = function(e) NULL)
+}
+
+remote_gone_states <- c("stopped", "exited", "failed", "error", "killed", "dead", "crashed")
+
+# Is the background session still there? A reboot or a crash ends it while
+# remote.json stays, and the chat here would stay locked with nothing on
+# the other side. Asked at most once a minute (the answer is kept in
+# remote.json, shared by every browser tab); NA while it cannot be told.
+remote_alive <- function(dir, cfg = chat_config(), every = 60) {
+  r <- remote_get(dir)
+  if (is.null(r)) return(NA)
+  if (isTRUE(r$lost)) return(FALSE)
+  now <- as.numeric(Sys.time())
+  if (!is.null(r$checked) && now - as.numeric(r$checked) < every) return(NA)
+  a <- remote_agents(cfg, all = TRUE, timeout = 10)
+  r$checked <- now
+  if (!is.null(a)) {
+    me <- Filter(function(x) identical(x$id, r$id), a)
+    r$lost <- !length(me) || tolower(me[[1]]$state %||% "") %in% remote_gone_states
+  }
+  write_json_file(r, remote_file(dir))
+  if (is.null(a)) NA else !isTRUE(r$lost)
 }
 
 #' Open a project's chat to Remote Control
@@ -64,17 +88,27 @@ remote_start <- function(path, name, cfg = chat_config()) {
   r
 }
 
-# the web link of the session, read once from its log
+# The web link of the session, read from its log. The link shows up a few
+# seconds after the start, so it is asked for a few times, further apart
+# each time, and then no more: each ask runs claude and holds up the app.
+remote_url_waits <- c(0, 10, 20, 40, 80, 160)
 remote_url <- function(dir, cfg = chat_config()) {
   r <- remote_get(dir)
   if (is.null(r)) return(NULL)
   if (!is.null(r$url)) return(r$url)
-  out <- tryCatch(claude_cli(c("logs", r$id), cfg, timeout = 20), error = function(e) "")
+  tries <- as.integer(r$url_tries %||% 0L)
+  if (tries >= length(remote_url_waits) || isTRUE(r$lost)) return(NULL)
+  now <- as.numeric(Sys.time())
+  if (now < as.numeric(r$url_next %||% 0)) return(NULL)
+  out <- tryCatch(claude_cli(c("logs", r$id), cfg, timeout = 10), error = function(e) "")
   u <- regmatches(out, regexpr("https://claude\\.ai/code/session_[A-Za-z0-9]+", out))
-  if (!length(u)) return(NULL)
-  r$url <- u
+  r <- remote_get(dir) %||% r
+  if (length(u)) r$url <- u else {
+    r$url_tries <- tries + 1L
+    r$url_next <- now + remote_url_waits[min(tries + 2L, length(remote_url_waits))]
+  }
   write_json_file(r, remote_file(dir))
-  u
+  if (length(u)) u
 }
 
 #' Take a project's chat back from Remote Control
@@ -84,26 +118,36 @@ remote_url <- function(dir, cfg = chat_config()) {
 #' @param path The project folder.
 #' @param cfg Settings from [chat_config()].
 #' @keywords internal
+#' @return Invisibly, TRUE when the conversation id came back (the chat
+#'   here goes on from what was said remotely), FALSE when it did not, NA
+#'   when the chat was not open remotely.
 remote_stop <- function(path, cfg = chat_config()) {
   dir <- chat_dir(path)
   r <- remote_get(dir)
-  if (is.null(r)) return(invisible(FALSE))
+  if (is.null(r)) return(invisible(NA))
   tryCatch(claude_cli(c("stop", r$id), cfg, timeout = 30), error = function(e) "")
-  a <- Filter(function(x) identical(x$id, r$id), remote_agents(cfg, all = TRUE))
+  a <- Filter(function(x) identical(x$id, r$id), remote_agents(cfg, all = TRUE) %||% list())
   sid <- if (length(a)) a[[1]]$sessionId
-  if (!is.null(sid) && nzchar(sid)) {
+  got <- !is.null(sid) && nzchar(sid)
+  if (got) {
     st <- chat_state(dir)
     st$session_id <- sid
     write_json_file(st, file.path(dir, "chat.json"))
   }
   tryCatch(claude_cli(c("rm", r$id), cfg, timeout = 30), error = function(e) "")
   unlink(remote_file(dir))
-  invisible(TRUE)
+  invisible(got)
 }
 
 # the notice that stands in for the chat while it is open remotely
 remote_ui <- function(r, url = NULL) {
   if (is.null(r)) return(NULL)
+  # the session is gone: say so, and offer the way to unlock
+  if (isTRUE(r$lost)) return(htmltools::div(class = "th-remote th-remote-lost",
+    htmltools::strong("\u26a0\ufe0f \u9060\u7aef\u5df2\u7d93\u4e2d\u65b7"),
+    htmltools::p("\u80cc\u666f\u90a3\u6bb5 Claude\uff08", htmltools::code(r$name),
+      "\uff09\u5df2\u7d93\u4e0d\u5728\u4e86\uff0c\u4f8b\u5982\u96fb\u8166\u91cd\u958b\u904e\u3002\u6309\u300c\u6536\u56de\u5230 treehouse\u300d\u89e3\u958b\u9019\u88e1\uff0c\u518d\u63a5\u8457\u8b1b\u3002"),
+    htmltools::div(class = "th-remote-btns", remote_stop_btn())))
   htmltools::div(class = "th-remote",
     htmltools::strong("\U0001f310 \u9019\u6bb5\u5c0d\u8a71\u958b\u653e\u9060\u7aef\u64cd\u4f5c\u4e2d"),
     htmltools::p("\u5728\u5176\u4ed6\u96fb\u8166\u6216\u624b\u6a5f\u4e0a\u7684 Claude \u627e\u300c", htmltools::code(r$name),
@@ -113,7 +157,9 @@ remote_ui <- function(r, url = NULL) {
     htmltools::div(class = "th-remote-btns",
       if (!is.null(url)) htmltools::tags$a(class = "btn btn-sm btn-outline-info", href = url,
         target = "_blank", rel = "noopener", "\u6253\u958b\u9023\u7d50"),
-      htmltools::tags$button(type = "button", class = "btn btn-sm btn-warning",
-        onclick = "Shiny.setInputValue('remote_stop', Math.random(), {priority: 'event'})",
-        "\u6536\u56de\u5230 treehouse")))
+      remote_stop_btn()))
 }
+
+remote_stop_btn <- function() htmltools::tags$button(type = "button", class = "btn btn-sm btn-warning",
+  onclick = "Shiny.setInputValue('remote_stop', Math.random(), {priority: 'event'})",
+  "\u6536\u56de\u5230 treehouse")

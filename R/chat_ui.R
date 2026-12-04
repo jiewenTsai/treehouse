@@ -385,9 +385,11 @@ chat_server <- function(input, output, session, cur) {
     remote_bump(); shiny::invalidateLater(5000)
     p <- cur(); shiny::req(!identical(p$state, "missing"))
     dir <- chat_dir(p$path)
-    r <- remote_get(dir)
-    if (is.null(r)) return(NULL)
-    remote_ui(r, tryCatch(remote_url(dir, cfg()), error = function(e) NULL))
+    if (!remote_active(dir)) return(NULL)
+    if (!chat_ok) return(remote_ui(remote_get(dir), remote_get(dir)$url))
+    url <- tryCatch(remote_url(dir, cfg()), error = function(e) NULL)
+    tryCatch(remote_alive(dir, cfg()), error = function(e) NA)
+    remote_ui(remote_get(dir), url)
   })
   shiny::observeEvent(input$chat_remote_start, {
     if (!chat_ok) return(notify("\u5c0d\u8a71\u53ea\u80fd\u5f9e\u672c\u6a5f\u958b\u3002", "error"))
@@ -404,9 +406,11 @@ chat_server <- function(input, output, session, cur) {
   shiny::observeEvent(input$remote_stop, {
     if (!chat_ok) return(notify("\u5c0d\u8a71\u53ea\u80fd\u5f9e\u672c\u6a5f\u958b\u3002", "error"))
     p <- cur()
-    remote_stop(p$path, cfg())
+    got <- tryCatch(remote_stop(p$path, cfg()), error = function(e) FALSE)
     remote_bump(remote_bump() + 1); bump(bump() + 1)
-    notify("\u6536\u56de\u4f86\u4e86\u3002\u4e0b\u4e00\u53e5\u6703\u63a5\u8457\u9060\u7aef\u8b1b\u7684\u5167\u5bb9\u3002")
+    if (isTRUE(got)) notify("\u6536\u56de\u4f86\u4e86\u3002\u4e0b\u4e00\u53e5\u6703\u63a5\u8457\u9060\u7aef\u8b1b\u7684\u5167\u5bb9\u3002")
+    else if (identical(got, FALSE)) notify(paste0("\u6536\u56de\u4f86\u4e86\uff0c\u4f46\u6c92\u62ff\u5230\u9060\u7aef\u90a3\u6bb5\u5c0d\u8a71\uff1a",
+      "\u4e0b\u4e00\u53e5\u5f9e\u6536\u56de\u524d\u7684\u5c0d\u8a71\u63a5\u8457\u8b1b\uff0c\u9060\u7aef\u8b1b\u904e\u7684\u5167\u5bb9 Claude \u4e0d\u6703\u8a18\u5f97\u3002"), "warning")
   })
 
   # the panel is hidden until opened; its parts must still render

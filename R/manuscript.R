@@ -184,8 +184,9 @@ report_tables <- function(path, max_rows = 200) {
 #' Bring back the Word file the author edited
 #'
 #' Copies it to paper/returned/ with a time stamp and converts it to
-#' markdown beside it (tracked changes kept as marks), so Claude can read
-#' both and merge the edits into the qmd files.
+#' markdown beside it (tracked changes kept as marks), the same way as any
+#' file brought in from outside, so Claude can read the text copy and merge
+#' the edits into the qmd files.
 #' @param path Project folder.
 #' @param file The uploaded .docx.
 #' @param name Its original name.
@@ -194,21 +195,8 @@ report_tables <- function(path, max_rows = 200) {
 #' @keywords internal
 return_docx <- function(path, file, name = basename(file), bin = quarto_bin()) {
   if (!grepl("\\.docx$", name, ignore.case = TRUE)) stop("\u53ea\u6536 Word \u6a94\uff08.docx\uff09\u3002", call. = FALSE)
-  d <- file.path(path, "paper", "returned")
-  dir.create(d, recursive = TRUE, showWarnings = FALSE)
-  stem <- paste0(format(Sys.time(), "%Y%m%d-%H%M"), "-",
-                 gsub("[^A-Za-z0-9_.-]+", "-", tools::file_path_sans_ext(name)))
-  docx <- file.path(d, paste0(stem, ".docx"))
-  file.copy(file, docx, overwrite = TRUE)
-  md <- file.path(d, paste0(stem, ".md"))
-  if (nzchar(bin)) {
-    r <- tryCatch(processx::run(bin, c("pandoc", docx, "-t", "gfm", "--track-changes=all",
-                                       "--wrap=none", "-o", md),
-                                error_on_status = FALSE, timeout = 120),
-                  error = function(e) list(status = -1))
-    if (r$status != 0) md <- NA_character_
-  } else md <- NA_character_
-  list(docx = rel_path(docx, path), md = if (is.na(md)) NA_character_ else rel_path(md, path))
+  r <- intake_one(path, file.path(path, "paper", "returned"), file, name, bin)
+  list(docx = r$file, md = r$text)
 }
 
 merge_prompt <- function(ret) {

@@ -22,7 +22,11 @@ auto_get <- function(dir) {
 #' @keywords internal
 auto_set <- function(path, on) {
   dir <- chat_dir(path)
-  a <- list(on = isTRUE(on), count = 0L, seen = "", note = NULL)
+  # the turns before it was turned on are not news: it starts with the
+  # next step the author runs, as the switch says
+  turns <- chat_turns(dir)
+  a <- list(on = isTRUE(on), count = 0L,
+            seen = if (length(turns)) turns[length(turns)] else "", note = NULL)
   write_json_file(a, auto_file(dir))
   invisible(a)
 }

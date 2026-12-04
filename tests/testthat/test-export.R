@@ -91,3 +91,19 @@ test_that("a FREEZE line in log.md counts as frozen", {
   cat("2026-01-02 | REOPEN | report | new leaf | author | mentor\n", file = file.path(d, "log.md"), append = TRUE)
   expect_false(report_frozen(d))
 })
+
+test_that("the checks read the manuscript once: no returned Word text, no translation", {
+  p <- copy_fixture("p3-form")
+  before <- manuscript_text(p)
+  dir.create(file.path(p, "paper", "returned"))
+  writeLines("Old sentence with 0.123 and a heading.", file.path(p, "paper", "returned", "20261204-1530-x.md"))
+  writeLines(c("---", "lang: en", "---", "Translated 0.456."), file.path(p, "paper", "main.en.qmd"))
+  expect_identical(manuscript_text(p), before)
+})
+
+test_that("a main.qmd without a YAML header reads as no settings", {
+  f <- tempfile(fileext = ".qmd"); writeLines(c("# Title", "", "Text."), f)
+  expect_identical(front_matter(f), list())
+  expect_equal(word_format(f), "docx")
+  expect_equal(word_floats(f), "pages")
+})

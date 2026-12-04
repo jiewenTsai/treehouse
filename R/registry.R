@@ -1,11 +1,11 @@
 #' Where the project list lives
 #'
-#' Defaults to `~/.treehouse/projects.yaml`. Set the option
-#' `treehouse.registry` to use another file (tests do).
+#' Defaults to `projects.yaml` in treehouse's own folder
+#' (`~/.treehouse`). Set the option `treehouse.registry` to use another file
+#' (tests do).
 #' @export
 registry_path <- function() {
-  getOption("treehouse.registry",
-            file.path(path.expand("~"), ".treehouse", "projects.yaml"))
+  getOption("treehouse.registry", file.path(th_home(), "projects.yaml"))
 }
 
 #' List registered projects

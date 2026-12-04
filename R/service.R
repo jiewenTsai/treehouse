@@ -11,8 +11,17 @@ service_os <- function() {
   "linux"
 }
 
-# treehouse's own folder; the option is for tests
-th_home <- function() getOption("treehouse.home", file.path(path.expand("~"), ".treehouse"))
+# treehouse's own folder; the option is for tests. It sits in the user's
+# folder (home_dir(): on Windows that is USERPROFILE, where Claude Code keeps
+# .claude, not the Documents folder R calls "~"). A Windows copy that older
+# versions made in Documents is still used while it is the only one, so no
+# project list goes missing.
+th_home <- function() getOption("treehouse.home", th_home_default())
+th_home_default <- function() {
+  new <- file.path(home_dir(), ".treehouse")
+  old <- file.path(path.expand("~"), ".treehouse")
+  if (!dir.exists(new) && dir.exists(old)) old else new
+}
 
 service_files <- function(os = service_os()) {
   home <- path.expand("~")
@@ -22,6 +31,7 @@ service_files <- function(os = service_os()) {
     windows = file.path(th_home(), "treehouse-start.vbs"))
 }
 
+# Rscript of this R (for the service and the desktop shortcuts)
 rscript_path <- function() {
   exe <- if (.Platform$OS.type == "windows") "Rscript.exe" else "Rscript"
   norm_path(file.path(R.home("bin"), exe))
@@ -32,7 +42,7 @@ rscript_path <- function() {
 runner_script <- function(port, loop = FALSE) {
   paste0(
 '# written by treehouse::install_service(); safe to delete with uninstall_service()
-logs <- file.path(path.expand("~"), ".treehouse", "logs")
+logs <- file.path(', deparse(th_home()), ', "logs")
 dir.create(logs, recursive = TRUE, showWarnings = FALSE)
 f <- file.path(logs, "treehouse.log")
 # keep the log small: one old copy, at most 5 MB each

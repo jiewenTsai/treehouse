@@ -545,6 +545,9 @@ app_server <- function(poll_ms) {
       flow_ui(p, phases, st$runs, st$auto)
     })
     shiny::observeEvent(input$auto_toggle, {
+      # it sends turns on its own, so only from this computer, like the chat
+      if (!local_request(session$request))
+        return(notify("\u5c0d\u8a71\u53ea\u80fd\u5f9e\u672c\u6a5f\u958b\u3002", "error"))
       p <- cur(); shiny::req(p$state == "ok")
       auto_set(p$path, isTRUE(input$auto_toggle$on))
       step_state(list(runs = step_runs(p), auto = auto_get(chat_dir(p$path))))
@@ -691,7 +694,7 @@ app_server <- function(poll_ms) {
       r <- returned(); shiny::req(r)
       htmltools::div(
         htmltools::p(paste0("\u5df2\u5b58\uff1a", r$docx,
-          if (is.na(r$md)) "\uff08\u8f49\u6587\u5b57\u7248\u5931\u6557\uff0cClaude \u6703\u76f4\u63a5\u8b80 Word\uff09" else paste0("\uff0c\u6587\u5b57\u7248\uff1a", r$md))),
+          if (is.na(r$md)) "\uff08\u6c92\u6709\u8f49\u6210\u6587\u5b57\u7248\uff0cClaude \u8b80\u4e0d\u5230 Word\uff1a\u5148\u88dd Quarto\uff0c\u518d\u4ea4\u4e00\u6b21\uff09" else paste0("\uff0c\u6587\u5b57\u7248\uff1a", r$md))),
         htmltools::tags$button(type = "button", class = "btn btn-sm btn-primary th-step-btn",
           `data-prompt` = merge_prompt(r), title = merge_prompt(r), "\u8acb Claude \u4f75\u56de\u7a3f\u5b50"))
     })

@@ -7,6 +7,7 @@
 registry_path()
 }
 \description{
-Defaults to `~/.treehouse/projects.yaml`. Set the option
-`treehouse.registry` to use another file (tests do).
+Defaults to `projects.yaml` in treehouse's own folder
+(`~/.treehouse`). Set the option `treehouse.registry` to use another file
+(tests do).
 }

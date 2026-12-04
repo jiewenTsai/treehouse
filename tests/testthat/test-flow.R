@@ -8,6 +8,27 @@ test_that("flow: p1 is at the kill leaf, after Gate 1", {
   expect_false(any(s$done[s$phase > 1]))
 })
 
+test_that("flow: a blank plan template is not a plan yet", {
+  p <- tempfile("th-blank-"); dir.create(p)
+  blank <- c("# Plan", "Phase: 1 explore since 2026-12-01", "",
+             "### 3. Hypothesis tree", "TOP (question -> Day One Answer):", "Logic check:", "",
+             "1 [sub-claim]                                  confidence:",
+             "  1a test:",
+             "     kill if (optional):                       source:",
+             "     checks:",
+             "     object:                                   KILL LEAF")
+  writeLines(blank, file.path(p, "plan.md"))
+  r <- read_project(p, today = today)
+  s <- flow_steps(r)
+  expect_false(s$done[s$id == "plan"])
+  expect_true(is.na(r$leaves$kill_if[1]))
+  # filled in, it counts
+  filled <- sub("^TOP \\(question -> Day One Answer\\):$", "TOP (question -> Day One Answer): Does X hold?", blank)
+  filled <- sub("^  1a test:$", "  1a test: simulate n = 200", filled)
+  writeLines(filled, file.path(p, "plan.md"))
+  expect_true(flow_steps(read_project(p, today = today))$done[flow_steps(read_project(p, today = today))$id == "plan"])
+})
+
 test_that("flow: p3 has its language and paragraphs, and waits on the adversarial pass", {
   p <- read_project(fx("p3-form"), today = today)
   expect_equal(manuscript_lang(p), "en")

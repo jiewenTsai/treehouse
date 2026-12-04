@@ -141,8 +141,9 @@ parse_tree <- function(lines) {
     } else if (!is.na(cur_leaf)) {
       if (grepl("KILL LEAF", ln)) leaves$kill[cur_leaf] <- TRUE
       if (grepl("^\\s+kill if", ln)) {
-        k <- sub("^\\s+kill if[^:]*:\\s*", "", ln)
-        leaves$kill_if[cur_leaf] <- trimws(sub("\\s{2,}source:.*$", "", k))
+        k <- sub("^\\s+kill if[^:]*:", "", ln)
+        k <- trimws(sub("(^|\\s{2,})source:.*$", "", k))
+        leaves$kill_if[cur_leaf] <- if (nzchar(k)) k else NA_character_
       }
       if (grepl("^\\s+object:", ln)) {
         obj <- trimws(sub("^\\s+object:\\s*", "", ln))

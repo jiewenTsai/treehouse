@@ -7,12 +7,6 @@ th_install_base <- "https://raw.githubusercontent.com/jiewenTsai/treehouse/main"
 
 th_say <- function(...) message(paste0(...))
 
-# Rscript of this R
-th_rscript <- function() {
-  exe <- if (.Platform$OS.type == "windows") "Rscript.exe" else "Rscript"
-  norm_path(file.path(R.home("bin"), exe))
-}
-
 #' Make desktop shortcuts for treehouse
 #'
 #' Two shortcuts: one starts treehouse with this R and opens it in the
@@ -27,7 +21,7 @@ th_rscript <- function() {
 #' @export
 treehouse_shortcuts <- function(dir = NULL) {
   apps <- th_shortcut_apps()
-  rs <- th_rscript()
+  rs <- rscript_path()
   sys <- Sys.info()[["sysname"]]
   made <- if (.Platform$OS.type == "windows") th_shortcuts_windows(apps, rs, dir) else
     switch(sys, Darwin = th_shortcuts_mac(apps, rs, dir),
@@ -65,7 +59,7 @@ th_shortcut_apps <- function(windows = .Platform$OS.type == "windows") {
 th_shortcut_update <- function() {
   th_say("== treehouse \u66f4\u65b0\uff08\u8acb\u5148\u95dc\u6389 treehouse \u7684\u8996\u7a97\uff09")
   url <- paste0(th_install_base, "/install.R")
-  status <- system2(th_rscript(), c("-e", shQuote(sprintf("source('%s')", url))))
+  status <- system2(rscript_path(), c("-e", shQuote(sprintf("source('%s')", url))))
   th_say("")
   th_say(if (identical(status, 0L)) "\u66f4\u65b0\u5b8c\u6210\u3002" else "\u66f4\u65b0\u6c92\u6709\u5b8c\u6210\uff1a\u770b\u4e0a\u9762\u7684\u7d05\u5b57\u3002")
   th_say("\u6309 Enter \u95dc\u9589\u9019\u500b\u8996\u7a97\u3002")

@@ -1,6 +1,7 @@
 #' Assemble the manuscript into a Word file
 #'
-#' Copies the project to a temporary folder and renders paper/main.qmd there
+#' Copies the project (less its package library and the files brought in
+#' from outside) to a temporary folder and renders paper/main.qmd there
 #' with Quarto, so the project folder is not touched. The format follows
 #' main.qmd (see [word_format()]): a Chinese manuscript (`lang: zh-...`) gets
 #' the layout of the Bulletin of Educational Psychology; otherwise apaquarto
@@ -20,6 +21,21 @@
 #' @export
 assemble_word <- function(path, outfile, bin = quarto_bin(), floats = NULL,
                           main = "main.qmd") {
+  w <- word_start(path, bin, floats, main)
+  on.exit(word_cleanup(w), add = TRUE)
+  w$process$wait(600 * 1000)
+  if (w$process$is_alive()) w$process$kill()
+  word_finish(w, outfile)
+}
+
+# The folders a render never reads: the package library, manuscripts and
+# reviews from outside, and Word files the author sent back
+word_skip <- "^(renv/(library|staging|local)|packrat/lib[^/]*|source|reviews|paper/returned)/"
+
+# Start rendering in the background. Copies what the manuscript needs to a
+# temporary folder and returns the running render, so the app can go on
+# while Quarto works (see word_finish()).
+word_start <- function(path, bin = quarto_bin(), floats = NULL, main = "main.qmd") {
   main_file <- main
   main <- file.path(path, "paper", main_file)
   if (!file.exists(main)) stop("\u9084\u6c92\u6709 paper/main.qmd\uff0c\u5f62\u6210\u671f\u7b2c 3 \u6b65\u624d\u6703\u5efa\u3002", call. = FALSE)
@@ -31,35 +47,48 @@ assemble_word <- function(path, outfile, bin = quarto_bin(), floats = NULL,
     stop("\u9019\u500b\u5c08\u6848\u9084\u6c92\u6709 apaquarto\uff0c\u5148\u6309\u300c\u4e0b\u8f09 apaquarto\u300d\u3002", call. = FALSE)
 
   stage <- tempfile("th-word-")
-  on.exit(unlink(stage, recursive = TRUE), add = TRUE)
   dir.create(stage)
-  for (f in export_files(path, "review")) {
+  files <- export_files(path, "review")
+  for (f in files[!grepl(word_skip, files)]) {
     dir.create(dirname(file.path(stage, f)), recursive = TRUE, showWarnings = FALSE)
     file.copy(file.path(path, f), file.path(stage, f), copy.date = TRUE)
   }
   meta <- file.path(stage, "treehouse-word.yml")
   writeLines(word_metadata(fmt), meta, useBytes = TRUE)
   to <- switch(fmt, apaquarto = "apaquarto-docx", "docx")
-
-  wd <- file.path(stage, "paper")
+  log <- file.path(stage, "treehouse-render.log")
   # an older main.docx may sit in the copy, so look for files the render wrote
   before <- Sys.time()
-  r <- tryCatch(processx::run(bin, c("render", main_file, "--to", to, "--metadata-file", meta,
-                                                 "-M", paste0("floatsintext:", tolower(floats == "text"))),
-                              wd = wd, env = c("current", pandoc_env(bin)),
-                              timeout = 600, error_on_status = FALSE),
-                error = function(e) list(status = -1, stdout = "", stderr = conditionMessage(e)))
-  log <- strip_ansi(paste(r$stdout, r$stderr, sep = "\n"))
-  docx <- list.files(stage, "\\.docx$", recursive = TRUE)
-  docx <- docx[!grepl("(^|/)_extensions/", docx) & file.mtime(file.path(stage, docx)) >= before]
-  want <- file.path("paper", sub("\\.qmd$", ".docx", main_file))
+  px <- tryCatch(processx::process$new(bin, c("render", main_file, "--to", to, "--metadata-file", meta,
+                                               "-M", paste0("floatsintext:", tolower(floats == "text"))),
+                                       wd = file.path(stage, "paper"), env = c("current", pandoc_env(bin)),
+                                       stdout = log, stderr = "2>&1", cleanup_tree = TRUE),
+                 error = function(e) { unlink(stage, recursive = TRUE); stop(e) })
+  list(process = px, stage = stage, log = log, main = main_file, format = fmt,
+       floats = floats, before = before, started = Sys.time())
+}
+
+# After the render: copy the Word file to outfile, or stop with the last
+# lines Quarto printed
+word_finish <- function(w, outfile) {
+  status <- w$process$get_exit_status() %||% -1L
+  log <- if (file.exists(w$log)) strip_ansi(paste(read_lines_utf8(w$log), collapse = "\n")) else ""
+  docx <- list.files(w$stage, "\\.docx$", recursive = TRUE)
+  docx <- docx[!grepl("(^|/)_extensions/", docx) & file.mtime(file.path(w$stage, docx)) >= w$before]
+  want <- file.path("paper", sub("\\.qmd$", ".docx", w$main))
   if (want %in% docx) docx <- want
-  if (r$status != 0 || !length(docx)) {
+  if (status != 0 || !length(docx)) {
     tail <- utils::tail(strsplit(log, "\n")[[1]], 15)
     stop("Quarto \u6c92\u6709\u7522\u751f Word\uff1a\n", paste(tail, collapse = "\n"), call. = FALSE)
   }
-  file.copy(file.path(stage, docx[1]), outfile, overwrite = TRUE)
-  list(format = fmt, floats = floats, problems = render_problems(log), log = log)
+  file.copy(file.path(w$stage, docx[1]), outfile, overwrite = TRUE)
+  list(format = w$format, floats = w$floats, problems = render_problems(log), log = log)
+}
+
+word_cleanup <- function(w) {
+  if (is.null(w)) return(invisible())
+  if (w$process$is_alive()) w$process$kill_tree()
+  unlink(w$stage, recursive = TRUE)
 }
 
 #' The Word format a manuscript asks for
@@ -95,10 +124,13 @@ word_format_labels <- c(
   docx = "\u4e00\u822c Word\uff08main.qmd \u6c92\u6307\u5b9a apaquarto\uff09"
 )
 
+# The YAML header of a qmd file as a list; empty when it has none
 front_matter <- function(main) {
   x <- paste(read_lines_utf8(main), collapse = "\n")
-  tryCatch(yaml::yaml.load(sub("(?s)^\\s*---\\s*\n(.*?)\n---.*$", "\\1", x, perl = TRUE)),
-           error = function(e) list())
+  if (!grepl("^\\s*---\\s*\n", x)) return(list())
+  y <- tryCatch(yaml::yaml.load(sub("(?s)^\\s*---\\s*\n(.*?)\n---.*$", "\\1", x, perl = TRUE)),
+                error = function(e) list())
+  if (is.list(y)) y else list()
 }
 
 # The metadata file passed to quarto render: the files of each format,

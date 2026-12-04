@@ -13,7 +13,7 @@ export_ui <- function() {
     shiny::uiOutput("word_info"),
     shiny::uiOutput("word_lang_ui"),
     shiny::uiOutput("word_floats_ui"),
-    shiny::downloadButton("word_docx", "\u7d44\u88dd\u4e26\u4e0b\u8f09 Word", class = "btn btn-sm btn-primary"),
+    shiny::actionButton("word_go", "\u7d44\u88dd Word", class = "btn btn-sm btn-primary"),
     shiny::uiOutput("word_result"),
     htmltools::hr(),
     htmltools::h4("\u6253\u5305\u532f\u51fa"),
@@ -97,7 +97,11 @@ export_server <- function(input, output, session, cur) {
         choiceNames = paste0(vapply(v$code, lang_name, ""),
                              ifelse(v$original, "\uff08\u539f\u7a3f\uff09", "\uff08\u5c0d\u7167\u7a3f\uff0c"),
                              ifelse(v$original, "", paste0(v$file, "\uff09"))),
-        choiceValues = v$file, selected = v$file[1]),
+        # redrawn whenever a file changes: keep what the author chose
+        choiceValues = v$file, selected = {
+          was <- shiny::isolate(input$word_main)
+          if (!is.null(was) && was %in% v$file) was else v$file[1]
+        }),
       lapply(missing, function(code) htmltools::div(class = "th-lang-missing",
         htmltools::span(class = "kit-hint", paste0("\u9084\u6c92\u6709", lang_name(code), "\u5c0d\u7167\u7a3f\u3002")),
         htmltools::tags$button(type = "button", class = "btn btn-sm th-step-btn",
@@ -110,14 +114,22 @@ export_server <- function(input, output, session, cur) {
   })
 
   # where figures and tables go; starts from main.qmd (floatsintext)
+  # the main file the choice below was drawn for: another main file starts
+  # from its own setting, a redraw of the same one keeps the author's choice
+  floats_for <- new.env()
   output$word_floats_ui <- shiny::renderUI({
     p <- cur(); shiny::req(p$state == "ok")
     main <- file.path(p$path, "paper", chosen_main())
+    same <- identical(floats_for$main, main); floats_for$main <- main
     shiny::req(file.exists(main))
     fmt <- word_format(main)
     shiny::radioButtons("word_floats", "\u5716\u8868\u4f4d\u7f6e", width = "100%",
       choiceNames = c(word_floats_labels(fmt), "\u653e\u5728\u6587\u4e2d\uff1a\u7b2c\u4e00\u6b21\u63d0\u5230\u5b83\u7684\u6bb5\u843d\u5f8c\u9762"),
-      choiceValues = c("pages", "text"), selected = word_floats(main))
+      choiceValues = c("pages", "text"), selected = {
+        was <- shiny::isolate(input$word_floats)
+        if (same && !is.null(was) && was %in% c("pages", "text"))
+          was else word_floats(main)
+      })
   })
 
   shiny::observeEvent(input$apa_add, {
@@ -128,32 +140,84 @@ export_server <- function(input, output, session, cur) {
     apa_bump(apa_bump() + 1)
   })
 
+  # Assembling runs in the background: the app goes on while Quarto works,
+  # and the result (or Quarto's last lines) stays on the page until the next
+  # try or another project
+  word_job <- NULL
+  word_out <- tempfile("th-word-", fileext = ".docx")
+  word_tick <- shiny::reactiveVal(0)
+  word_stop <- function() { word_cleanup(word_job); word_job <<- NULL }
+  session$onSessionEnded(function() { word_stop(); unlink(word_out) })
+  # another project: drop the result (cur() also changes with every file,
+  # so compare the folder)
+  word_for <- new.env()
+  shiny::observe({
+    path <- cur()$path %||% ""
+    if (!is.null(word_for$path) && !identical(word_for$path, path)) {
+      word_stop(); word_done(NULL)
+    }
+    word_for$path <- path
+  })
+
+  shiny::observeEvent(input$word_go, {
+    if (!ok) return(notify("\u53ea\u80fd\u5f9e\u9019\u53f0\u96fb\u8166\u64cd\u4f5c\u3002", "error"))
+    if (!is.null(word_job)) return()
+    p <- cur(); shiny::req(p$state == "ok")
+    fl <- if (identical(input$word_floats, "text")) "text" else if (identical(input$word_floats, "pages")) "pages" else NULL
+    w <- tryCatch(word_start(p$path, bin(), floats = fl, main = chosen_main()), error = function(e) e)
+    if (inherits(w, "error")) return(word_done(list(error = conditionMessage(w), time = format(Sys.time(), "%H:%M"))))
+    word_job <<- w
+    word_done(list(running = TRUE, path = p$path, main = chosen_main()))
+    word_tick(word_tick() + 1)
+  })
+  # while it runs, look every second
+  shiny::observe({
+    word_tick()
+    if (is.null(word_job)) return()
+    if (word_job$process$is_alive()) {
+      if (difftime(Sys.time(), word_job$started, units = "secs") > 600) word_job$process$kill_tree()
+      else return(shiny::invalidateLater(1000))
+    }
+    d <- shiny::isolate(word_done())
+    r <- tryCatch(word_finish(word_job, word_out), error = function(e) e)
+    word_stop()
+    word_done(if (inherits(r, "error")) list(error = conditionMessage(r), time = format(Sys.time(), "%H:%M"))
+              else list(problems = r$problems, time = format(Sys.time(), "%H:%M"),
+                        path = d$path, main = d$main))
+  })
+
   output$word_result <- shiny::renderUI({
     d <- word_done(); shiny::req(d)
-    if (!length(d$problems)) return(htmltools::p(paste0("\u2705 ", d$time, " \u7d44\u88dd\u5b8c\u6210\uff0cQuarto \u6c92\u6709\u56de\u5831\u554f\u984c\u3002")))
+    if (isTRUE(d$running)) {
+      shiny::invalidateLater(1000)
+      secs <- if (is.null(word_job)) 0 else round(as.numeric(difftime(Sys.time(), word_job$started, units = "secs")))
+      return(htmltools::p(class = "kit-hint", paste0("\u23f3 \u7d44\u88dd\u4e2d\u2026\uff08", secs,
+        " \u79d2\uff09\u3002Quarto \u5728\u80cc\u666f\u505a\uff0c\u9019\u6bb5\u6642\u9593\u53ef\u4ee5\u7e7c\u7e8c\u7528 treehouse\u3002")))
+    }
+    if (!is.null(d$error))
+      return(htmltools::div(class = "th-warn",
+        htmltools::p(paste0("\u26a0\ufe0f ", d$time, " \u7d44\u88dd\u5931\u6557\uff1a")),
+        htmltools::tags$pre(class = "th-word-log", d$error)))
+    dl <- shiny::downloadButton("word_docx", "\u4e0b\u8f09 Word", class = "btn btn-sm btn-success")
+    if (!length(d$problems)) return(htmltools::div(
+      htmltools::p(paste0("\u2705 ", d$time, " \u7d44\u88dd\u5b8c\u6210\uff0cQuarto \u6c92\u6709\u56de\u5831\u554f\u984c\u3002")), dl))
     htmltools::tagList(
       htmltools::p(paste0(d$time, " \u7d44\u88dd\u5b8c\u6210\uff0c\u4f46 Quarto \u56de\u5831\u4e86\u9019\u4e9b\u554f\u984c\uff0cWord \u88e1\u76f8\u95dc\u7684\u5730\u65b9\u53ef\u80fd\u4e0d\u5c0d\uff1a")),
       htmltools::tags$ul(class = "th-warn",
-        lapply(d$problems, function(w) htmltools::tags$li(paste("\u26a0\ufe0f", w)))))
+        lapply(d$problems, function(w) htmltools::tags$li(paste("\u26a0\ufe0f", w)))),
+      dl)
   })
 
   output$word_docx <- shiny::downloadHandler(
     filename = function() {
-      p <- cur()
-      v <- vers(); code <- v$code[match(chosen_main(), v$file)]
-      paste0(basename(p$path), if (!is.na(code)) paste0("-", code), "-", format(Sys.Date(), "%Y%m%d"), ".docx")
+      d <- word_done(); p <- cur()
+      v <- vers(); code <- v$code[match(d$main %||% chosen_main(), v$file)]
+      paste0(basename(d$path %||% p$path), if (!is.na(code)) paste0("-", code), "-", format(Sys.Date(), "%Y%m%d"), ".docx")
     },
     content = function(file) {
       if (!ok) stop("only from this computer")
-      p <- cur()
-      fl <- if (identical(input$word_floats, "text")) "text" else if (identical(input$word_floats, "pages")) "pages" else NULL
-      r <- tryCatch(assemble_word(p$path, file, bin(), floats = fl, main = chosen_main()),
-                    error = function(e) e)
-      if (inherits(r, "error")) {
-        notify(conditionMessage(r), "error")
-        stop(conditionMessage(r))
-      }
-      word_done(list(problems = r$problems, time = format(Sys.time(), "%H:%M")))
+      if (!file.exists(word_out)) stop("\u5148\u6309\u300c\u7d44\u88dd Word\u300d\u3002")
+      file.copy(word_out, file, overwrite = TRUE)
     },
     contentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
   )
@@ -166,7 +230,9 @@ export_server <- function(input, output, session, cur) {
     content = function(file) {
       if (!ok) stop("only from this computer")
       p <- cur()
-      export_project(p$path, file, kind())
+      tryCatch(export_project(p$path, file, kind()), error = function(e) {
+        notify(conditionMessage(e), "error"); stop(e)
+      })
     },
     contentType = "application/zip"
   )

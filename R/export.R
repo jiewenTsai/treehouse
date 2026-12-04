@@ -169,6 +169,9 @@ manuscript_text <- function(path) {
   f <- if (dir.exists(d)) list.files(d, pattern = "\\.(qmd|Rmd|md)$", recursive = TRUE) else character()
   f <- f[!grepl("(^|/)(adversarial-report|coldread-report|gates-report|dots|README)\\.md$", f)]
   f <- f[!grepl("(^|/)_extensions/", f)]
+  # the text of a Word file sent back and the translations (main.en.qmd,
+  # intro.zh-TW.qmd) repeat the manuscript; the checks count it once
+  f <- f[!grepl("(^|/)returned/", f) & !grepl("\\.[a-z]{2}(-[A-Za-z]{2,4})?\\.qmd$", f)]
   # read in the order main.qmd includes them
   main <- f[basename(f) %in% c("main.qmd", "index.qmd")][1]
   if (!is.na(main)) {

@@ -20,7 +20,8 @@ The two paths, relative to the project.
 }
 \description{
 Copies it to paper/returned/ with a time stamp and converts it to
-markdown beside it (tracked changes kept as marks), so Claude can read
-both and merge the edits into the qmd files.
+markdown beside it (tracked changes kept as marks), the same way as any
+file brought in from outside, so Claude can read the text copy and merge
+the edits into the qmd files.
 }
 \keyword{internal}

@@ -207,6 +207,7 @@ details > summary { color: #f8f8f2; }
 .th-chat-user > div { white-space: pre-wrap; }
 /* export tab: the check sheet */
 .th-warn { color: #ffb86c; padding-left: 1.2em; }
+.th-word-log { white-space: pre-wrap; font-size: .8rem; max-height: 18em; overflow: auto; color: #f8f8f2; background: #21222c; padding: 8px; border-radius: 6px; }
 .th-sheet table { width: 100%; margin: .5em 0 1em; border-collapse: collapse; font-size: .9em; }
 .th-sheet th, .th-sheet td { border: 1px solid var(--th-edge); padding: .3em .5em; vertical-align: top; }
 .th-sheet th { background: var(--th-raise); }
@@ -229,6 +230,7 @@ details > summary { color: #f8f8f2; }
 .th-remote { border: 2px solid #8be9fd; background: #21222c; padding: 8px 12px; border-radius: 8px; margin-bottom: 8px; }
 .th-remote p { margin: 4px 0; font-size: .85rem; }
 .th-remote-btns { display: flex; gap: 8px; margin-top: 6px; }
+.th-remote-lost { border-color: #ffb86c; }
 .th-chat-denied { border-left: 4px solid #f1fa8c; background: #21222c; padding: 8px 12px; border-radius: 6px; margin-top: 8px; }
 .th-chat-jobs { border-left: 4px solid #8be9fd; background: #21222c; padding: 8px 12px; border-radius: 6px; margin-top: 8px; font-size: .9rem; }
 .th-chat-jobs .th-allow { margin-left: 8px; }
