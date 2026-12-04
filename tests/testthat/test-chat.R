@@ -290,3 +290,13 @@ test_that("claude gets exactly one non-empty LANG", {
   expect_equal(sum(names(e) == "LANG"), 1)
   expect_equal(e[["LANG"]], "zh_TW.UTF-8")
 })
+
+test_that("a usage window that has reset no longer shows the old share", {
+  u <- list(windows = list(seven_day = list(used = 0.44, resets = as.numeric(Sys.time()) - 3600)),
+            seen = "2026-12-04 12:38:11")
+  h <- as.character(usage_line(u))
+  expect_false(grepl("44%", h, fixed = TRUE))
+  expect_match(h, "重置")
+  u$windows$seven_day$resets <- as.numeric(Sys.time()) + 3600
+  expect_match(as.character(usage_line(u)), "44%", fixed = TRUE)
+})

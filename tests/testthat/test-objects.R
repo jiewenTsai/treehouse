@@ -65,3 +65,58 @@ test_that("LaTeX survives the Markdown and is marked for MathJax", {
   expect_match(h, "\\[x&lt;y\\]", fixed = TRUE)
   expect_false(grepl("THMATH", h))
 })
+
+test_that("paper_labels reads captions and notes of images, tables and chunks", {
+  d <- tempfile(); dir.create(file.path(d, "paper"), recursive = TRUE)
+  writeLines(c(
+    "![Bias by sample size](../figures/fig1-bias.png){#fig-bias apa-note=\"Lines are medians.\"}",
+    "| a | b |", "|---|---|", "| 1 | 2 |",
+    ": Coverage by condition {#tbl-cover apa-note=\"Nominal 95%.\"}",
+    "```{r}", "#| label: fig-rmse", "#| fig-cap: \"RMSE by method\"",
+    "#| apa-note: \"Lower is better.\"", "plot(1)", "```"),
+    file.path(d, "paper", "main.qmd"))
+  l <- paper_labels(d)
+  expect_equal(l$caption[l$key == "fig1-bias"], "Bias by sample size")
+  expect_equal(l$note[l$key == "fig-bias"], "Lines are medians.")
+  expect_equal(l$caption[l$key == "tbl-cover"], "Coverage by condition")
+  expect_equal(l$note[l$key == "tbl-cover"], "Nominal 95%.")
+  expect_equal(l$caption[l$key == "fig-rmse"], "RMSE by method")
+  expect_equal(l$note[l$key == "fig-rmse"], "Lower is better.")
+  expect_equal(paper_label_for(l, "fig2-rmse")$caption, "RMSE by method")
+  expect_null(paper_label_for(l, "fig-none"))
+  expect_equal(unname(paper_notes(d)["tbl-cover"]), "Nominal 95%.")
+})
+
+test_that("paper_equations finds display formulas with labels and tags", {
+  d <- tempfile(); dir.create(file.path(d, "paper"), recursive = TRUE)
+  writeLines(c("Text $x$ inline.", "", "$$", "P(x) = \\frac{1}{1+e^{-a(\\theta-b)}} \\tag{1}", "$$ {#eq-2pl}",
+               "", "```", "$$ not this $$", "```", "", "$$ y = x $$"),
+             file.path(d, "paper", "main.qmd"))
+  e <- paper_equations(d)
+  expect_equal(nrow(e), 2)
+  expect_equal(e$label, c("eq-2pl", ""))
+  expect_equal(e$tag[1], "1")
+})
+
+test_that("an equation card reads its symbols and checks for them", {
+  d <- tempfile(); dir.create(file.path(d, "report", "objects"), recursive = TRUE)
+  writeLines(c("---", "kind: equation", "caption: Two-parameter model", "symbols:",
+               "  \\theta_j: ability of person j", "  a_{i}: slope of item i", "---",
+               "$$P = 1$$"), file.path(d, "report", "objects", "eq-2pl.md"))
+  c1 <- object_cards(d)[[1]]
+  expect_equal(unname(c1$symbols["a_{i}"]), "slope of item i")
+  expect_true(any(vapply(c1$checks, function(k) k$has && grepl("symbols", k$title), TRUE)))
+  writeLines(c("---", "kind: equation", "---", "$$P = 1$$"), file.path(d, "report", "objects", "eq-2pl.md"))
+  c2 <- object_cards(d)[[1]]
+  expect_false(any(vapply(c2$checks, function(k) k$has && grepl("symbols", k$title), TRUE)))
+  expect_equal(object_symbols(c("x: a value", "no colon")), c(x = "a value"))
+})
+
+test_that("symbols keep keys YAML would read as logicals", {
+  h <- c("kind: equation", "symbols:", "  n: number of items", "  \\hat\\theta: estimate",
+         "  - y: \"a response\"", "leaf: 1a")
+  s <- object_symbols_lines(h)
+  expect_equal(names(s), c("n", "\\hat\\theta", "y"))
+  expect_equal(unname(s[3]), "a response")
+  expect_length(object_symbols_lines("kind: table"), 0)
+})

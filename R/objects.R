@@ -12,6 +12,8 @@
 #   leaf: 2a
 #   source: R/sim.R:40-62     # where it comes from (see below)
 #   script: report/check-eq1.R  # the program that makes or checks it
+#   symbols:                  # what each symbol means (equations)
+#     a_{il}: slope of step l of item i
 #   ---
 #   (the derivation in LaTeX, or the algorithm in steps; empty for code)
 #
@@ -48,10 +50,11 @@ object_cards <- function(path) {
 
 object_card <- function(path, f) {
   x <- read_lines_utf8(f)
-  fm <- list(); body <- x
+  fm <- list(); body <- x; head <- character()
   if (length(x) && grepl("^---\\s*$", x[1])) {
     e <- which(grepl("^---\\s*$", x))[2]
     if (!is.na(e)) {
+      if (e > 2) head <- x[2:(e - 1)]
       fm <- if (e > 2) tryCatch(yaml::yaml.load(paste(x[2:(e - 1)], collapse = "\n")),
                                 error = function(err) list()) else list()
       if (!is.list(fm)) fm <- list()
@@ -72,9 +75,10 @@ object_card <- function(path, f) {
   body <- sub("^\\s+", "", sub("\\s+$", "", body))
   card <- list(label = label, file = rel_path(f, path), kind = kind,
                caption = g("caption"), note = g("note"), leaf = g("leaf"),
-               source = g("source"), script = g("script"), body = body)
+               source = g("source"), script = g("script"), body = body,
+               symbols = object_symbols_lines(head) %|0|% object_symbols(fm$symbols))
   card$checks <- object_checks(path, card)
-  card$ok <- all(vapply(card$checks, function(k) isTRUE(k$has), TRUE))
+  card$ok <- all(vapply(card$checks, function(k) isTRUE(k$has) || !isTRUE(k$trace), TRUE))
   card
 }
 
@@ -93,7 +97,8 @@ object_has_file <- function(path, x) {
 }
 
 object_checks <- function(path, card) {
-  chk <- function(has, title, what) list(has = isTRUE(has), title = title, what = what)
+  # trace = FALSE: a missing part that is not a file (the object still traces)
+  chk <- function(has, title, what, trace = TRUE) list(has = isTRUE(has), title = title, what = what, trace = trace)
   src_ok <- object_has_file(path, card$source)
   switch(card$kind,
     figure = list(),
@@ -102,6 +107,8 @@ object_checks <- function(path, card) {
       chk(object_has_file(path, card$script), "\u6709\u7522\u8868\u7a0b\u5f0f", card$script)),
     equation = list(
       chk(nzchar(card$body), "\u6709\u63a8\u5c0e\u6b65\u9a5f", ""),
+      chk(length(card$symbols) > 0, "\u6709\u7b26\u865f\u8aaa\u660e\uff08symbols\uff09",
+          paste(names(card$symbols), collapse = ", "), trace = FALSE),
       chk(object_has_file(path, card$script), "\u6709\u9a57\u7b97\u7a0b\u5f0f\uff08\u6578\u503c\u6216\u7b26\u865f\uff09", card$script)),
     algorithm = list(
       chk(nzchar(card$body), "\u6709\u6b65\u9a5f", ""),
@@ -129,46 +136,149 @@ object_code <- function(path, card) {
   paste(x, collapse = "\n")
 }
 
-#' Notes under the manuscript's figures and tables
+#' Captions and notes of the manuscript's figures and tables
 #'
-#' apaquarto writes a note as `apa-note="..."` on the image or the table
-#' caption, or as `#| apa-note:` in a code chunk.
+#' apaquarto writes a figure as `![Caption](../figures/x.png){#fig-x
+#' apa-note="..."}`, a table caption as `: Caption {#tbl-x apa-note="..."}`,
+#' or a code chunk with `#| label:`, `#| fig-cap:` / `#| tbl-cap:` and
+#' `#| apa-note:`.
 #' @param path The project folder.
-#' @return A named character vector: label (fig-x, tbl-x) or image stem ->
-#'   note.
-#' @keywords internal
-paper_notes <- function(path) {
+#' @return A data frame: key (the label, and for an image also its file
+#'   stem), caption, note.
+#' @noRd
+paper_labels <- function(path) {
+  out <- data.frame(key = character(), caption = character(), note = character(),
+                    stringsAsFactors = FALSE)
   d <- file.path(path, "paper")
-  if (!dir.exists(d)) return(character())
+  if (!dir.exists(d)) return(out)
   files <- list.files(d, "\\.qmd$", full.names = TRUE)
   files <- files[!grepl("\\.[a-z]{2}(-[A-Za-z]{2,4})?\\.qmd$", basename(files))]
-  out <- character()
+  add <- function(key, cap = NA_character_, note = NA_character_) {
+    for (k in key) {
+      i <- match(k, out$key)
+      if (is.na(i)) { out[nrow(out) + 1, ] <<- list(k, NA_character_, NA_character_); i <- nrow(out) }
+      if (!is.na(cap) && nzchar(cap)) out$caption[i] <<- cap
+      if (!is.na(note) && nzchar(note)) out$note[i] <<- note
+    }
+  }
   attr_of <- function(a, k) {
     m <- regmatches(a, regexec(paste0(k, "\\s*=\\s*\"([^\"]*)\""), a))[[1]]
     if (length(m)) m[2] else NA_character_
   }
+  unq <- function(x) gsub("^[\"']|[\"']$", "", trimws(x))
   for (f in files) {
     x <- read_lines_utf8(f)
-    # attributes in braces: images and table captions
-    for (ln in grep("apa-note", x, value = TRUE, fixed = TRUE)) {
-      a <- regmatches(ln, regexpr("\\{[^}]*apa-note[^}]*\\}", ln))
-      if (!length(a)) next
-      note <- attr_of(a, "apa-note")
-      if (is.na(note)) next
-      id <- regmatches(a, regexpr("#[A-Za-z0-9_-]+", a))
-      if (length(id)) out[sub("^#", "", id)] <- note
-      img <- regmatches(ln, regexec("!\\[[^]]*\\]\\(([^)]+)\\)", ln))[[1]]
-      if (length(img)) out[tools::file_path_sans_ext(basename(img[2]))] <- note
+    for (ln in x) {
+      # an image: its caption, label and note
+      img <- regmatches(ln, regexec("!\\[([^]]*)\\]\\(([^)]+)\\)(\\{[^}]*\\})?", ln))[[1]]
+      if (length(img)) {
+        a <- img[4]
+        id <- regmatches(a, regexpr("#[A-Za-z0-9_-]+", a))
+        add(c(tools::file_path_sans_ext(basename(img[3])), if (length(id)) sub("^#", "", id)),
+            trimws(img[2]), attr_of(a, "apa-note"))
+        next
+      }
+      # a table caption line
+      if (grepl("^:\\s", ln)) {
+        a <- regmatches(ln, regexpr("\\{[^}]*\\}", ln))
+        id <- if (length(a)) regmatches(a, regexpr("#[A-Za-z0-9_-]+", a)) else character()
+        if (length(id)) add(sub("^#", "", id), trimws(gsub("\\{[^}]*\\}", "", sub("^:\\s*", "", ln))),
+                            if (length(a)) attr_of(a, "apa-note") else NA)
+      }
     }
-    # chunk options
+    # chunk options (#| in R and Python, %%| in Mermaid)
     lab <- NA_character_
     for (ln in x) {
-      if (grepl("^```\\{", ln)) lab <- NA_character_
-      m <- regmatches(ln, regexec("^#\\|\\s*label:\\s*\"?([A-Za-z0-9_-]+)", ln))[[1]]
-      if (length(m)) lab <- m[2]
-      m <- regmatches(ln, regexec("^#\\|\\s*apa-note:\\s*\"?(.*?)\"?\\s*$", ln))[[1]]
-      if (length(m) && !is.na(lab)) out[lab] <- m[2]
+      if (grepl("^```", ln)) lab <- NA_character_
+      m <- regmatches(ln, regexec("^(#|%%)\\|\\s*label:\\s*\"?([A-Za-z0-9_-]+)", ln))[[1]]
+      if (length(m)) { lab <- m[3]; add(lab) }
+      if (is.na(lab)) next
+      m <- regmatches(ln, regexec("^(#|%%)\\|\\s*(fig|tbl)-cap:\\s*(.*)$", ln))[[1]]
+      if (length(m)) add(lab, unq(m[4]))
+      m <- regmatches(ln, regexec("^(#|%%)\\|\\s*apa-note:\\s*(.*)$", ln))[[1]]
+      if (length(m)) add(lab, NA, unq(m[3]))
     }
   }
   out
+}
+
+#' Notes under the manuscript's figures and tables
+#' @param path The project folder.
+#' @return A named character vector: label or image stem -> note.
+#' @keywords internal
+paper_notes <- function(path) {
+  l <- paper_labels(path)
+  l <- l[!is.na(l$note), , drop = FALSE]
+  stats::setNames(l$note, l$key)
+}
+
+# The caption and note of a figure from the draft: by its file stem, or by
+# its label (fig-design for figures/fig1-design.png)
+paper_label_for <- function(labels, stem) {
+  if (is.null(labels) || !nrow(labels)) return(NULL)
+  i <- match(stem, labels$key)
+  if (is.na(i)) {
+    core <- sub("^fig[0-9]*[-_]", "", stem)
+    i <- which(grepl("^fig-", labels$key) & sub("^fig-", "", labels$key) == core)[1]
+  }
+  if (is.na(i)) NULL else as.list(labels[i, ])
+}
+
+#' The display formulas of the manuscript
+#'
+#' Each `$$ ... $$`, with its label when written `$$ ... $$ {#eq-x}` and its
+#' number when it has `\tag{}`.
+#' @param path The project folder.
+#' @return A data frame: label, tag, tex, file.
+#' @noRd
+paper_equations <- function(path) {
+  out <- data.frame(label = character(), tag = character(), tex = character(),
+                    file = character(), stringsAsFactors = FALSE)
+  d <- file.path(path, "paper")
+  if (!dir.exists(d)) return(out)
+  files <- list.files(d, "\\.qmd$", full.names = TRUE)
+  files <- files[!grepl("\\.[a-z]{2}(-[A-Za-z]{2,4})?\\.qmd$", basename(files))]
+  re <- "(?s)\\$\\$(.+?)\\$\\$(?:[ \t]*\\{#(eq-[A-Za-z0-9_-]+)[^}]*\\})?"
+  for (f in files) {
+    txt <- paste(read_lines_utf8(f), collapse = "\n")
+    txt <- gsub("(?s)\n```.*?\n```", "\n", txt, perl = TRUE)
+    m <- gregexpr(re, txt, perl = TRUE)
+    for (h in regmatches(txt, m)[[1]]) {
+      p <- regmatches(h, regexec(re, h, perl = TRUE))[[1]]
+      tex <- trimws(p[2])
+      tag <- regmatches(tex, regexec("\\\\tag\\{([^}]*)\\}", tex))[[1]]
+      out[nrow(out) + 1, ] <- list(if (length(p) >= 3) p[3] else "",
+                                   if (length(tag)) tag[2] else "", tex, basename(f))
+    }
+  }
+  out
+}
+
+# The symbols block of a card, read as written: YAML would turn a symbol
+# such as n, y or no into a logical, and a backslash may stop it.
+object_symbols_lines <- function(head) {
+  i <- grep("^symbols\\s*:\\s*$", head)[1]
+  if (is.na(i)) return(character())
+  rest <- head[-seq_len(i)]
+  end <- which(!grepl("^\\s+\\S|^\\s*-\\s", rest))[1]
+  if (!is.na(end)) rest <- rest[seq_len(end - 1)]
+  rest <- sub("^\\s*-?\\s*", "", rest)
+  rest <- rest[grepl(":\\s", rest)]
+  if (!length(rest)) return(character())
+  unq <- function(v) gsub("^[\"']|[\"']$", "", trimws(v))
+  key <- unq(sub(":\\s.*$", "", rest))
+  stats::setNames(unq(sub("^.*?:\\s", "", rest, perl = TRUE)), key)
+}
+
+# use b when a is empty
+`%|0|%` <- function(a, b) if (length(a)) a else b
+
+# "a_{il}: meaning" lines or a YAML map -> named meanings
+object_symbols <- function(x) {
+  if (is.null(x) || !length(x)) return(character())
+  if (!is.null(names(x)) && all(nzchar(names(x))))
+    return(stats::setNames(vapply(x, function(v) paste(as.character(unlist(v)), collapse = " "), ""), names(x)))
+  x <- as.character(unlist(x))
+  x <- x[grepl(":", x)]
+  stats::setNames(trimws(sub("^[^:]*:", "", x)), trimws(sub(":.*$", "", x)))
 }

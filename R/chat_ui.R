@@ -193,6 +193,7 @@ chat_server <- function(input, output, session, cur) {
 
   # model, effort and how full the context is
   output$chat_meta <- shiny::renderUI({
+    shiny::invalidateLater(60000)   # a usage window may reset while nothing is sent
     s <- state(); st <- s$chat; c <- cfg()
     model <- if (!is.null(st$session_id) && nzchar(st$model %||% "")) model_label(st$model)
              else if (nzchar(c$model)) c$model else "\u9810\u8a2d"
@@ -431,7 +432,7 @@ recent_turn <- function(dir) {
 
 # The subscription's weekly (and five-hour) usage, as last reported by
 # Claude Code. It belongs to the account, so it shows for every project.
-usage_line <- function(u) {
+usage_line <- function(u, now = Sys.time()) {
   w <- u$windows
   if (!length(w)) return(htmltools::div(class = "th-ctx",
     "\u672c\u9031\u7528\u91cf\uff1a\u9001\u51fa\u4e00\u53e5\u5f8c\u624d\u77e5\u9053"))
@@ -443,6 +444,12 @@ usage_line <- function(u) {
     rs <- suppressWarnings(as.numeric(w[[k]]$resets))
     when <- if (is.finite(rs)) format(as.POSIXct(rs, origin = "1970-01-01"),
                                       if (k == "five_hour") "%H:%M" else "%m/%d %H:%M") else ""
+    # the window has reset since: the old share no longer holds
+    if (is.finite(rs) && rs <= as.numeric(now))
+      return(htmltools::div(class = "th-ctx",
+        htmltools::span(paste0(lab[[k]], "\u7528\u91cf")),
+        htmltools::span(class = "kit-hint", paste0("\u5df2\u5728 ", when,
+          " \u91cd\u7f6e\uff0c\u9001\u51fa\u4e0b\u4e00\u53e5\u5f8c\u66f4\u65b0"))))
     htmltools::div(class = "th-ctx",
       htmltools::span(paste0(lab[[k]], "\u7528\u91cf")),
       htmltools::div(class = paste("th-ctx-bar", if (pct >= 80) "th-ctx-high" else if (pct >= 50) "th-ctx-mid"),
@@ -451,7 +458,8 @@ usage_line <- function(u) {
       if (nzchar(when)) htmltools::span(class = "kit-hint", paste0(when, " \u91cd\u7f6e")))
   }),
   htmltools::div(class = "kit-hint", paste0("\u7528\u91cf\u662f ", substr(u$seen %||% "", 6, 16),
-    " \u90a3\u4e00\u53e5\u7684\u6578\u5b57\uff0c\u6bcf\u9001\u4e00\u53e5\u66f4\u65b0\u3002\u5c0d\u8a71\u6eff\u4e86\u6703\u81ea\u52d5\u58d3\u7e2e\u3002")))
+    " \u90a3\u4e00\u53e5\u7684\u6578\u5b57\uff08\u4efb\u4e00\u5c08\u6848\uff09\uff0c\u53ea\u6709\u9001\u51fa\u4e00\u53e5\u624d\u6703\u66f4\u65b0\uff1b",
+    "\u5728 Claude app \u6216\u7d42\u7aef\u6a5f\u7528\u6389\u7684\u4e0d\u6703\u7b97\u9032\u4f86\u3002\u5c0d\u8a71\u6eff\u4e86\u6703\u81ea\u52d5\u58d3\u7e2e\u3002")))
 }
 
 # Which mentor the chat uses, from the same rule as the chat itself

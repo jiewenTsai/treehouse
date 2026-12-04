@@ -10,11 +10,9 @@ paper_notes(path)
 \item{path}{The project folder.}
 }
 \value{
-A named character vector: label (fig-x, tbl-x) or image stem ->
-  note.
+A named character vector: label or image stem -> note.
 }
 \description{
-apaquarto writes a note as `apa-note="..."` on the image or the table
-caption, or as `#| apa-note:` in a code chunk.
+Notes under the manuscript's figures and tables
 }
 \keyword{internal}

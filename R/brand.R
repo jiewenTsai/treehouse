@@ -193,6 +193,9 @@ details > summary { color: #f8f8f2; }
 .th-obj { margin: 8px 0 16px 0; }
 .th-obj-leaf { font-size: .72rem; margin-left: 8px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--th-muted); color: var(--th-muted); font-weight: 400; }
 .th-obj-note { font-size: .85rem; margin: 4px 0 8px 0; }
+.th-obj-sym { font-size: .85rem; margin: 4px 0 8px 0; }
+.th-obj-sym ul { margin: 2px 0 0 0; padding-left: 20px; }
+.th-obj-miss { color: var(--th-warn, #b26b00); }
 .th-obj-math { overflow-x: auto; padding: 6px 10px; border-left: 3px solid var(--th-muted); }
 .th-math-d { display: block; overflow-x: auto; margin: 6px 0; }
 .th-obj-pre { font-size: .8rem; max-height: 360px; overflow: auto; }
