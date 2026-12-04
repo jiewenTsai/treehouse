@@ -301,9 +301,12 @@ chat_env <- function(quarto = quarto_bin()) {
 #' @param prompt The message.
 #' @param extra Rules allowed for this turn only, like `"Bash(Rscript run.R)"`.
 #' @param cfg Settings from [chat_config()].
+#' @param step The flow step this message carries out, if any.
+#' @param origin Who sent it: "user", "auto" (auto-run) or "job".
 #' @return The turn number, as text.
 #' @keywords internal
-chat_send <- function(path, prompt, extra = character(), cfg = chat_config()) {
+chat_send <- function(path, prompt, extra = character(), cfg = chat_config(),
+                      step = NULL, origin = "user") {
   path <- norm_path(path)
   if (!dir.exists(path)) stop("The project folder does not exist.", call. = FALSE)
   if (!nzchar(trimws(prompt))) stop("The message is empty.", call. = FALSE)
@@ -336,7 +339,7 @@ chat_send <- function(path, prompt, extra = character(), cfg = chat_config()) {
                started = format(Sys.time(), "%Y-%m-%d %H:%M:%S"),
                status = "running", session_in = st$session_id,
                cost_before = st$cost_total %||% 0, model = cfg$model, effort = cfg$effort,
-               phase = phase, new_phase = new_phase)
+               phase = phase, new_phase = new_phase, step = step, origin = origin)
   write_json_file(meta, f$meta)
 
   args <- chat_args(cfg, st$session_id, extra, chat_plugin_dirs(cfg))

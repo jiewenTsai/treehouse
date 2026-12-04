@@ -232,10 +232,10 @@ chat_server <- function(input, output, session, cur) {
     turn_ui(s$path, s$dir, s$turns[length(s$turns)])
   })
 
-  send <- function(text, extra = character()) {
+  send <- function(text, extra = character(), step = NULL) {
     if (!chat_ok) return(notify("\u5c0d\u8a71\u53ea\u80fd\u5f9e\u672c\u6a5f\u958b\u3002", "error"))
     p <- cur()
-    res <- tryCatch(chat_send(p$path, text, extra = extra, cfg = cfg()),
+    res <- tryCatch(chat_send(p$path, text, extra = extra, cfg = cfg(), step = step),
                     error = function(e) structure(conditionMessage(e), class = "th_err"))
     if (inherits(res, "th_err")) return(notify(unclass(res), "error"))
     session$sendCustomMessage("chat_clear", TRUE)
@@ -245,22 +245,24 @@ chat_server <- function(input, output, session, cur) {
   shiny::observeEvent(input$chat_submit, {
     text <- input$chat_submit$text %||% ""
     if (!nzchar(trimws(text))) return()
+    step <- input$chat_submit$step
+    step <- if (length(step) && nzchar(step)) step
     p <- cur()
     # the folder changed a moment ago and not by this chat: Claude in a
     # terminal may be writing to it
     if (isTRUE(project_busy(p$path)) && !recent_turn(chat_dir(p$path))) {
-      pending(text)
+      pending(list(text = text, step = step))
       return(shiny::showModal(shiny::modalDialog(
         title = "\u8cc7\u6599\u593e\u525b\u525b\u6709\u6539\u52d5",
         "\u9019\u500b\u8cc7\u6599\u593e 15 \u79d2\u5167\u6709\u6a94\u6848\u6539\u904e\uff0c\u53ef\u80fd\u7d42\u7aef\u6a5f\u88e1\u7684 Claude \u6b63\u5728\u5beb\u3002\u5169\u908a\u540c\u6642\u6539\uff0c\u53ef\u80fd\u4e92\u76f8\u84cb\u6389\u3002",
         footer = htmltools::tagList(shiny::modalButton("\u7b49\u4e00\u4e0b"),
           kitDesign::kit_button("chat_send_anyway", "\u9084\u662f\u9001\u51fa")))))
     }
-    send(text)
+    send(text, step = step)
   })
   shiny::observeEvent(input$chat_send_anyway, {
     shiny::removeModal()
-    if (!is.null(pending())) send(pending())
+    if (!is.null(pending())) send(pending()$text, step = pending()$step)
     pending(NULL)
   })
 

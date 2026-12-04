@@ -157,18 +157,13 @@ step_runs <- function(p, s = flow_steps(p)) {
   turns <- chat_turns(dir)
   if (!length(turns)) return(out)
   metas <- lapply(turns, function(t) read_json_file(turn_files(dir, t)$meta))
-  prompts <- vapply(metas, function(m) as.character(m$prompt %||% "")[1], "")
-  jobs <- job_list(dir)
-  busy <- chat_running(dir) || any(vapply(jobs, function(j)
-    identical(j$status, "running") || !isTRUE(j$notified), TRUE))
-  sent <- s$act == "send" & nzchar(s$prompt)
+  steps <- turn_steps(metas, s)
+  busy <- chat_running(dir) || jobs_busy(dir)
   g <- p$plan$gates %||% data.frame(gate = character(), state = character())
-  for (i in which(sent)) {
-    k <- which(prompts == s$prompt[i])
-    if (!length(k)) next
-    k <- max(k)
-    later <- prompts[-seq_len(k)]
-    if (busy && !any(later %in% s$prompt[sent])) { out[i] <- "running"; next }
+  for (i in which(s$id %in% steps)) {
+    k <- max(which(steps == s$id[i]))
+    later <- steps[-seq_len(k)]
+    if (busy && all(is.na(later))) { out[i] <- "running"; next }
     gi <- match(step_gates[s$id[i]], g$gate)
     out[i] <- if (s$done[i]) "done"
       else if (!is.na(gi) && gate_kind(g$state[gi]) == "fail") "fail"
@@ -178,23 +173,39 @@ step_runs <- function(p, s = flow_steps(p)) {
   out
 }
 
+# the step each turn carried out (NA for other messages): recorded since
+# 0.17.1, found by its request before that
+turn_steps <- function(metas, s) {
+  sent <- s$act == "send" & nzchar(s$prompt)
+  vapply(metas, function(m) {
+    st <- as.character(m$step %||% NA)[1]
+    if (!is.na(st) && nzchar(st)) return(st)
+    i <- match(as.character(m$prompt %||% "")[1], s$prompt[sent])
+    if (is.na(i)) NA_character_ else s$id[sent][i]
+  }, "")
+}
+
+# a background job is running, or has ended and Claude has not heard yet
+jobs_busy <- function(dir) any(vapply(job_list(dir), function(j)
+  identical(j$status, "running") || !isTRUE(j$notified), TRUE))
+
 # the tag beside a step that says how its last run went
 step_badge <- function(state, gate) {
   if (is.na(state)) return(NULL)
   txt <- switch(state,
-    running = "執行中…",
-    done = if (gate) "通過" else "完成",
-    fail = "關卡沒過",
-    open = "跑完了，還沒完成",
-    broken = "沒跑完")
+    running = "\u57f7\u884c\u4e2d\u2026",
+    done = if (gate) "\u901a\u904e" else "\u5b8c\u6210",
+    fail = "\u95dc\u5361\u6c92\u904e",
+    open = "\u8dd1\u5b8c\u4e86\uff0c\u9084\u6c92\u5b8c\u6210",
+    broken = "\u6c92\u8dd1\u5b8c")
   look <- state %in% c("fail", "open", "broken")
   htmltools::span(class = paste0("th-run th-run-", state),
-    title = if (look) "看對話",
+    title = if (look) "\u770b\u5c0d\u8a71",
     onclick = if (look) "thChatToggle(true)",
     txt)
 }
 
-flow_ui <- function(p, phases = 0:4, runs = NULL) {
+flow_ui <- function(p, phases = 0:4, runs = NULL, auto = NULL) {
   s <- flow_steps(p)
   runs <- runs %||% rep(NA_character_, nrow(s))
   s$run <- runs
@@ -221,12 +232,12 @@ flow_ui <- function(p, phases = 0:4, runs = NULL) {
       send = if (any_running) NULL
       else if (r$current || (!r$done && here))
         htmltools::tags$button(type = "button", class = cls(r$current),
-          `data-prompt` = r$prompt, title = r$prompt, "\u57f7\u884c")
+          `data-prompt` = r$prompt, `data-step` = r$id, title = r$prompt, "\u57f7\u884c")
       else if (r$done && here)
         htmltools::tags$button(type = "button", class = "btn btn-sm th-step-btn th-step-again",
-          `data-prompt` = r$prompt, title = r$prompt, "\u518d\u505a\u4e00\u6b21"))
+          `data-prompt` = r$prompt, `data-step` = r$id, title = r$prompt, "\u518d\u505a\u4e00\u6b21"))
   }
-  htmltools::div(class = paste("th-flow", if (length(phases) <= 2) "th-flow-one"),
+  flow <- htmltools::div(class = paste("th-flow", if (length(phases) <= 2) "th-flow-one"),
     lapply(phases, function(k) {
       sk <- s[s$phase == k, ]
       here <- (!is.na(ph) && ph == k) || identical(cur_phase, k)
@@ -245,6 +256,8 @@ flow_ui <- function(p, phases = 0:4, runs = NULL) {
             btn(r, here))
         })))
     }))
+  # the auto-run switch sits on the tabs of phases 1 to 3
+  if (any(phases %in% 1:3)) htmltools::tagList(auto_ui(auto), flow) else flow
 }
 
 # A step's button sends its request through the chat panel, so the turn
@@ -266,7 +279,7 @@ $(document).on('click', '.th-step-btn[data-prompt]', function(){
   if (!t) return;
   thChatToggle(true);
   t.value = this.getAttribute('data-prompt');
-  Shiny.setInputValue('chat_submit', {text: t.value, n: Math.random()}, {priority: 'event'});
+  Shiny.setInputValue('chat_submit', {text: t.value, step: this.getAttribute('data-step') || '', n: Math.random()}, {priority: 'event'});
 });
 // fill the chat box without sending, for the author to finish the sentence
 $(document).on('click', '.th-fill-btn[data-fill]', function(){
@@ -305,6 +318,10 @@ flow_css <- "
 .th-run-fail, .th-run-broken { color: #ff5555; cursor: pointer; }
 .th-run-open { color: #f1fa8c; cursor: pointer; }
 @keyframes th-run-pulse { 50% { opacity: .45; } }
+.th-auto { font-size: .85rem; margin: 4px 0 8px 0; padding: 6px 10px; border: 1px dashed rgba(255,255,255,.15); border-radius: 8px; }
+.th-auto label { margin: 0; cursor: pointer; font-weight: 400; }
+.th-auto-on { border: 1px solid #8be9fd; }
+.th-auto-note { color: #f1fa8c; margin-top: 2px; }
 .th-flow-one { grid-template-columns: 1fr; }
 a.th-tab-now::after { content: '\\73fe\\5728'; font-size: .68rem; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: #8be9fd; color: #21222c; vertical-align: middle; }
 "
@@ -339,7 +356,7 @@ start_summary <- function(p) {
   top <- if (length(h2)) raw[seq_len(h2[1] - 1)] else raw
   if (any(nzchar(trimws(top)))) out <- c(out, header_fields(top))
   h <- grep("^#{2,4} ", raw)
-  par <- grep("^#{2,4} .*(Parent|母論文)", raw)[1]
+  par <- grep("^#{2,4} .*(Parent|\u6bcd\u8ad6\u6587)", raw)[1]
   if (!is.na(par)) {
     lvl <- nchar(sub("^(#+).*", "\\1", raw[par]))
     nxt <- h[h > par & nchar(sub("^(#+).*", "\\1", raw[h])) <= lvl][1]
@@ -349,6 +366,6 @@ start_summary <- function(p) {
   fr <- file.path(p$path, c("framings.md", "framing.md", "paper/framings.md"))
   fr <- fr[file.exists(fr)][1]
   if (!is.na(fr))
-    out <- c(out, "", paste0("## Framing（", basename(fr), "）"), "", read_lines_utf8(fr))
+    out <- c(out, "", paste0("## Framing\uff08", basename(fr), "\uff09"), "", read_lines_utf8(fr))
   paste(out, collapse = "\n")
 }

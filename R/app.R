@@ -533,11 +533,19 @@ app_server <- function(poll_ms) {
       shiny::invalidateLater(2000)
       p <- cur(); shiny::req(p$state %in% c("ok", "not started"))
       if (identical(p$state, "ok")) chat_check(p$path)
-      step_state(tryCatch(step_runs(p), error = function(e) NULL))
+      step_state(tryCatch(list(runs = step_runs(p),
+        auto = if (identical(p$state, "ok")) auto_get(chat_dir(p$path))),
+        error = function(e) NULL))
     })
     flow_out <- function(phases) shiny::renderUI({
       p <- cur(); shiny::req(p$state %in% c("ok", "not started"))
-      flow_ui(p, phases, step_state())
+      st <- step_state()
+      flow_ui(p, phases, st$runs, st$auto)
+    })
+    shiny::observeEvent(input$auto_toggle, {
+      p <- cur(); shiny::req(p$state == "ok")
+      auto_set(p$path, isTRUE(input$auto_toggle$on))
+      step_state(list(runs = step_runs(p), auto = auto_get(chat_dir(p$path))))
     })
     output$flow_start <- flow_out(0)
     output$flow_p1 <- flow_out(1)

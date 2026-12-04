@@ -276,6 +276,13 @@ output, and Claude carries on. treehouse runs only `Rscript` and `quarto`
 commands this way, and only when R is allowed in the settings or you
 allowed that exact command; otherwise the turn shows a **在背景跑** button.
 
+Each step on a phase tab shows how its last run went: 執行中, 完成 (通過 for a
+gate), 關卡沒過, or 跑完了，還沒完成 when Claude stopped to ask you something.
+Click a yellow or red tag to open the chat. The **自動接續** switch above the
+steps sends the next step when one is done. It stops when a step is not done
+yet (Claude is waiting for you), when a call was refused, at steps you start
+yourself (the plan, the writing language, Word), and after six turns in a row.
+
 Skills work by asking in words or by typing `/skill-name`; the panel lists
 the skills the last turn could use. Claude Code's own commands (`/clear`,
 `/model`, `/compact`) do not: the panel has a button for a new

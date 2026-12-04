@@ -177,7 +177,7 @@ jobs_check <- function() {
     path <- read_lines_utf8(pf)[1]
     if (!dir.exists(path) || chat_running(dir)) next
     msg <- job_message(j, log_tail(job_files(dir, j$id)$log))
-    res <- tryCatch(chat_send(path, msg), error = function(e) e)
+    res <- tryCatch(chat_send(path, msg, origin = "job"), error = function(e) e)
     j$notified <- TRUE
     if (inherits(res, "error")) j$notify_error <- conditionMessage(res) else j$notified_turn <- res
     write_json_file(j, mf)
@@ -191,6 +191,7 @@ jobs_loop <- function() {
   th_state$jobs_loop <- TRUE
   tick <- function() {
     tryCatch(jobs_check(), error = function(e) NULL)
+    tryCatch(auto_check(), error = function(e) NULL)
     later::later(tick, 10)
   }
   later::later(tick, 2)

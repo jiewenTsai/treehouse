@@ -4,7 +4,14 @@
 \alias{chat_send}
 \title{Send a message to Claude about a project}
 \usage{
-chat_send(path, prompt, extra = character(), cfg = chat_config())
+chat_send(
+  path,
+  prompt,
+  extra = character(),
+  cfg = chat_config(),
+  step = NULL,
+  origin = "user"
+)
 }
 \arguments{
 \item{path}{The project folder.}
@@ -14,6 +21,10 @@ chat_send(path, prompt, extra = character(), cfg = chat_config())
 \item{extra}{Rules allowed for this turn only, like `"Bash(Rscript run.R)"`.}
 
 \item{cfg}{Settings from [chat_config()].}
+
+\item{step}{The flow step this message carries out, if any.}
+
+\item{origin}{Who sent it: "user", "auto" (auto-run) or "job".}
 }
 \value{
 The turn number, as text.
