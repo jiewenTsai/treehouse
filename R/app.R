@@ -1088,7 +1088,7 @@ code_block_ui <- function(b, place = NULL) {
 # what to write so an object can be placed
 no_label_ui <- function(kind) {
   how <- switch(kind,
-    table = "\u5728\u8868\u7684\u5916\u9762\u5305 ::: {#tbl-\u540d\u7a31}\uff0c\u6216\u8868\u984c\u884c\u5beb : \u8868\u984c {#tbl-\u540d\u7a31}",
+    table = "\u5728\u8868\u7684\u5916\u9762\u5305 ::: {#tbl-\u540d\u7a31}\uff0c\u6216\u8868\u984c\u884c\u5beb : \u8868\u984c {#tbl-\u540d\u7a31}\uff1b\u7dca\u63a5\u5728\u53e6\u4e00\u5f35\u8868\u5f8c\u9762\u7684\uff0c\u5728\u8868\u524d\u4e00\u884c\u5beb []{#\u540d\u7a31}",
     algorithm = "\u5728\u5916\u9762\u5305 ::: {#alg-\u540d\u7a31}",
     "\u5728\u5916\u9762\u5305 ::: {#lst-\u540d\u7a31}")
   htmltools::p(class = "kit-hint th-obj-miss",

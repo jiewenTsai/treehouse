@@ -1,7 +1,7 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.24.0, for the
+mentor skills in Claude Code. Version 0.24.1, for the
 file format of mentor 8.1 to 8.11 (WITHDRAW lines from 8.1.2, the adversarial report from 8.2,
 the writing language and returned Word from 8.4, a new conversation per phase from 8.5,
 manuscripts from elsewhere and review rounds from 8.6, rigor, SKIP lines and object cards
@@ -222,7 +222,8 @@ project, one `label: main | appendix | off` per line, and Claude makes the
 paper match it. Next to the buttons treehouse shows where the draft has the
 object now, and marks the ones Claude has not moved yet. An object needs a
 label to be placed: a table, algorithm or code listing in the draft without
-one shows how to add it (`::: {#tbl-x}`, `::: {#alg-x}`, `::: {#lst-x}`).
+one shows how to add it (`::: {#tbl-x}`, `::: {#alg-x}`, `::: {#lst-x}`, or
+an anchor line `[]{#x}` just before a table that follows another table).
 treehouse reads only the parts `paper/main.qmd` includes.
 
 ## Where files go

@@ -48,3 +48,10 @@ test_that("code shown in the draft is found, with its label when it has one", {
   expect_equal(b$kind, c("code", "code", "algorithm"))
   expect_equal(b$text[1], "fit(x)")
 })
+
+test_that("an anchor line just before a table labels it", {
+  d <- withr::local_tempdir(); dir.create(file.path(d, "paper"))
+  writeLines(c("::: {#tbl-a}", "| x |", "|---|", "| 1 |", ":::", "", "[]{#lr-a}", "", "| y |", "|---|", "| 2 |"),
+             file.path(d, "paper", "main.qmd"))
+  expect_equal(vapply(paper_tables(d), function(t) t$label, ""), c("tbl-a", "lr-a"))
+})

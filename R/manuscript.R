@@ -174,6 +174,14 @@ paper_tables <- function(path) {
           cap <- trimws(gsub("\\{[^}]*\\}", "", sub("^:\\s*", "", x[k])))
         }
         if (!nzchar(label)) label <- div[i]
+        # or an anchor line just before it, []{#label}: unlike a div, it
+        # keeps the paragraph that parts two tables in Word
+        if (!nzchar(label)) {
+          k0 <- i - 1L
+          while (k0 >= 1 && !nzchar(trimws(x[k0]))) k0 <- k0 - 1L
+          if (k0 >= 1 && grepl("^\\[\\]\\{#[A-Za-z0-9_-]+\\}\\s*$", x[k0]))
+            label <- sub("^\\[\\]\\{#([A-Za-z0-9_-]+)\\}\\s*$", "\\1", x[k0])
+        }
         if (j - i >= 1) out[[length(out) + 1]] <- list(file = basename(f), caption = cap,
           note = note, label = label, md = paste(x[i:j], collapse = "\n"))
         i <- j + 1
