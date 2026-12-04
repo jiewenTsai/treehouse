@@ -1,7 +1,7 @@
 # treehouse
 
 A local dashboard for paper projects run with the
-mentor skills in Claude Code. Version 0.23.2, for the
+mentor skills in Claude Code. Version 0.24.0, for the
 file format of mentor 8.1 to 8.11 (WITHDRAW lines from 8.1.2, the adversarial report from 8.2,
 the writing language and returned Word from 8.4, a new conversation per phase from 8.5,
 manuscripts from elsewhere and review rounds from 8.6, rigor, SKIP lines and object cards
@@ -129,7 +129,7 @@ removes it from the list. treehouse never deletes a file.
 | `figures/`, `report/figdata/` | figure tracing: data + script for a data figure, an editable source for a diagram |
 | `report/objects/` | object cards: tables, equations (derivations), algorithms and code listings, with caption, note and leaf |
 | `author-notes.md` | your notes to Claude and its answers (the 意見 tab) |
-| `placement.yaml` | where each figure, table and formula goes (body, appendix, off) |
+| `placement.yaml` | where each figure, table, formula, algorithm and code listing goes (body, appendix, off) |
 | `framings.md` | the ten framings and the candidates, written by mentor-framing |
 | `paper/` | the draft files and their translations, `adversarial-report.md`, `coldread-report.md`, `gates-report.md`, `returned/` |
 | `source/`, `reviews/` | a manuscript from elsewhere; the rounds of review, each with `revision-map.md` and `response.md` once written |
@@ -215,12 +215,15 @@ an `apa-note` in the draft is shown as well. A derivation can be a leaf of
 its own: its test is the derivation, and its check a numeric or symbolic
 one.
 
-Under each figure, table and formula, **放哪裡** sets where it goes: 正文
+Under each figure, table, formula, algorithm and code listing, **放哪裡** sets where it goes: 正文
 (the body), 附錄 (the appendix) or 收掉 (left out of the paper; it stays in
 `report/`). The choice is saved in `placement.yaml` at the top of the
 project, one `label: main | appendix | off` per line, and Claude makes the
 paper match it. Next to the buttons treehouse shows where the draft has the
-object now, and marks the ones Claude has not moved yet.
+object now, and marks the ones Claude has not moved yet. An object needs a
+label to be placed: a table, algorithm or code listing in the draft without
+one shows how to add it (`::: {#tbl-x}`, `::: {#alg-x}`, `::: {#lst-x}`).
+treehouse reads only the parts `paper/main.qmd` includes.
 
 ## Where files go
 

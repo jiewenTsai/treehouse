@@ -55,6 +55,51 @@ translate_prompt <- function(code) {
 
 # ---- reading view -----------------------------------------------------------
 
+# The label of the fenced div each line sits in, as ::: {#tbl-x}; "" when
+# none. Lines inside a code block are not read as fences.
+div_labels <- function(x) {
+  div <- character(length(x)); open <- character(); code <- FALSE
+  for (n in seq_along(x)) {
+    if (grepl("^\\s*```", x[n])) code <- !code
+    else if (!code && grepl("^:::+\\s*\\{", x[n])) {
+      m <- regmatches(x[n], regexpr("(?<=\\{#)[A-Za-z0-9_-]+", x[n], perl = TRUE))
+      open <- c(open, if (length(m)) m else "")
+    } else if (!code && grepl("^:::+\\s*$", x[n]) && length(open)) open <- utils::head(open, -1)
+    lab <- open[nzchar(open)]
+    div[n] <- if (length(lab)) lab[length(lab)] else ""
+  }
+  div
+}
+
+#' The draft's qmd files
+#'
+#' main.qmd and the files it includes, in order, when main.qmd exists: a
+#' part left in paper/ but not included is not part of the paper. Without
+#' main.qmd, every qmd file but the translations.
+#' @param path Project folder.
+#' @return Full paths.
+#' @keywords internal
+paper_qmds <- function(path) {
+  d <- file.path(path, "paper")
+  if (!dir.exists(d)) return(character())
+  main <- file.path(d, "main.qmd")
+  if (!file.exists(main)) {
+    f <- list.files(d, "\\.qmd$", full.names = TRUE)
+    return(f[!grepl("\\.[a-z]{2}(-[A-Za-z]{2,4})?\\.qmd$", basename(f))])
+  }
+  seen <- character()
+  walk <- function(f, depth = 0) {
+    f <- norm_path(f)
+    if (!file.exists(f) || f %in% seen || depth > 5) return()
+    seen <<- c(seen, f)
+    inc <- regmatches(read_lines_utf8(f),
+                      regexpr("(?<=\\{\\{<)\\s*include\\s+[^ >]+", read_lines_utf8(f), perl = TRUE))
+    for (i in sub("^\\s*include\\s+", "", inc)) walk(file.path(dirname(f), i), depth + 1)
+  }
+  walk(main)
+  seen
+}
+
 #' The manuscript as one markdown text, for reading in the app
 #'
 #' Follows main's includes in order; drops the YAML header (title and
@@ -105,11 +150,11 @@ manuscript_markdown <- function(path, main = "main.qmd") {
 paper_tables <- function(path) {
   d <- file.path(path, "paper")
   if (!dir.exists(d)) return(list())
-  files <- list.files(d, "\\.qmd$", full.names = TRUE)
-  files <- files[!grepl("\\.[a-z]{2}\\.qmd$", basename(files))]
+  files <- paper_qmds(path)
   out <- list()
   for (f in files) {
     x <- read_lines_utf8(f)
+    div <- div_labels(x)
     i <- 1
     while (i <= length(x)) {
       if (grepl("^\\s*\\|", x[i])) {
@@ -128,6 +173,7 @@ paper_tables <- function(path) {
           }
           cap <- trimws(gsub("\\{[^}]*\\}", "", sub("^:\\s*", "", x[k])))
         }
+        if (!nzchar(label)) label <- div[i]
         if (j - i >= 1) out[[length(out) + 1]] <- list(file = basename(f), caption = cap,
           note = note, label = label, md = paste(x[i:j], collapse = "\n"))
         i <- j + 1

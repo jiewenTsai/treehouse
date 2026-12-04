@@ -15,8 +15,12 @@ paper_placement(path, keys)
 A named character vector: main, appendix or off (not found).
 }
 \description{
-Looks for the label in paper/*.qmd: as `#label`, `label: label` or an
-image file stem. A file named appendix, or text under an Appendix (or
-its Chinese word) heading, counts as the appendix.
+An object is where it is defined (`{#label}`, `label: label`, or an
+image whose file stem is the key). A file named appendix, or text under
+an Appendix (or its Chinese word) heading, counts as the appendix. An
+object defined in a file of figures and tables (apaquarto keeps floats
+there) follows the order of that file: it lists the body's objects,
+then the appendix's, and the first object that only the appendix cites
+(`@label` or a link to `#label`) starts the appendix part.
 }
 \keyword{internal}

@@ -151,8 +151,7 @@ paper_labels <- function(path) {
                     stringsAsFactors = FALSE)
   d <- file.path(path, "paper")
   if (!dir.exists(d)) return(out)
-  files <- list.files(d, "\\.qmd$", full.names = TRUE)
-  files <- files[!grepl("\\.[a-z]{2}(-[A-Za-z]{2,4})?\\.qmd$", basename(files))]
+  files <- paper_qmds(path)
   add <- function(key, cap = NA_character_, note = NA_character_) {
     for (k in key) {
       i <- match(k, out$key)
@@ -224,6 +223,50 @@ paper_label_for <- function(labels, stem) {
   if (is.na(i)) NULL else as.list(labels[i, ])
 }
 
+#' The code and algorithms shown in the manuscript
+#'
+#' A fenced block that is shown, not run (```` ```r ````, ```` ``` ````,
+#' ```` ```{.r} ````), and every ```` ::: {#alg-x} ```` div. Its label comes
+#' from the div it sits in (`lst-`, `code-` or `alg-`) or from the block's
+#' own `{#code-x}`; a block without one cannot be placed.
+#' @param path The project folder.
+#' @return A data frame: kind (code or algorithm), label, file, line, text.
+#' @noRd
+paper_code_blocks <- function(path) {
+  out <- data.frame(kind = character(), label = character(), file = character(),
+                    line = integer(), text = character(), stringsAsFactors = FALSE)
+  for (f in paper_qmds(path)) {
+    x <- read_lines_utf8(f)
+    div <- div_labels(x)
+    open <- grep("^\\s*```", x)
+    seen <- character()
+    i <- 1L
+    while (i < length(open)) {
+      a <- open[i]; b <- open[i + 1L]; i <- i + 2L
+      head <- trimws(sub("^\\s*```", "", x[a]))
+      # a chunk Quarto runs ({r}, {python}) computes, it is not shown
+      if (grepl("^\\{[A-Za-z]", head)) next
+      own <- regmatches(head, regexpr("(?<=#)[A-Za-z0-9_-]+", head, perl = TRUE))
+      lab <- if (length(own)) own else div[a]
+      if (nzchar(lab) && !grepl("^(lst|code|alg)-", lab)) lab <- ""
+      kind <- if (grepl("^alg-", lab)) "algorithm" else "code"
+      if (nzchar(lab)) seen <- c(seen, lab)
+      out[nrow(out) + 1L, ] <- list(kind, lab, basename(f), a,
+                                    paste(x[seq_len(b - a - 1L) + a], collapse = "\n"))
+    }
+    # an algorithm written as numbered steps, not in a code block
+    for (n in which(grepl("^:::+\\s*\\{#alg-", x))) {
+      lab <- regmatches(x[n], regexpr("(?<=\\{#)alg-[A-Za-z0-9_-]+", x[n], perl = TRUE))
+      if (lab %in% seen) next
+      e <- n + which(grepl("^:::+\\s*$", x[-seq_len(n)]))[1]
+      if (is.na(e)) e <- length(x) + 1L
+      out[nrow(out) + 1L, ] <- list("algorithm", lab, basename(f), n,
+                                    paste(x[seq_len(e - n - 1L) + n], collapse = "\n"))
+    }
+  }
+  out
+}
+
 #' The display formulas of the manuscript
 #'
 #' Each `$$ ... $$`, with its label when written `$$ ... $$ {#eq-x}` and its
@@ -236,8 +279,7 @@ paper_equations <- function(path) {
                     file = character(), stringsAsFactors = FALSE)
   d <- file.path(path, "paper")
   if (!dir.exists(d)) return(out)
-  files <- list.files(d, "\\.qmd$", full.names = TRUE)
-  files <- files[!grepl("\\.[a-z]{2}(-[A-Za-z]{2,4})?\\.qmd$", basename(files))]
+  files <- paper_qmds(path)
   re <- "(?s)\\$\\$(.+?)\\$\\$(?:[ \t]*\\{#(eq-[A-Za-z0-9_-]+)[^}]*\\})?"
   for (f in files) {
     txt <- paste(read_lines_utf8(f), collapse = "\n")
@@ -386,8 +428,7 @@ paper_bare_math <- function(path) {
                     text = character(), stringsAsFactors = FALSE)
   d <- file.path(path, "paper")
   if (!dir.exists(d)) return(out)
-  files <- list.files(d, "\\.qmd$", full.names = TRUE)
-  files <- files[!grepl("\\.[a-z]{2}(-[A-Za-z]{2,4})?\\.qmd$", basename(files))]
+  files <- paper_qmds(path)
   re <- bare_math_re()
   for (f in files) {
     x <- read_lines_utf8(f)

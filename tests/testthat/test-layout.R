@@ -94,3 +94,14 @@ test_that("table rows do not count toward a long plan", {
   writeLines(c("# plan", paste0("line ", 1:320)), file.path(d, "plan.md"))
   expect_true(any(layout_check(d)$kind == "long"))
 })
+
+test_that("a dated file the manuscript names is not a copy", {
+  d <- withr::local_tempdir(); dir.create(file.path(d, "paper")); dir.create(file.path(d, "analysis"))
+  writeLines("x", file.path(d, "analysis", "run.R"))
+  writeLines("x", file.path(d, "analysis", "run_v20261126.R"))
+  writeLines("x", file.path(d, "analysis", "run_v20261117.R"))
+  writeLines("Scripts: `run_v20261126.R`.", file.path(d, "paper", "main.qmd"))
+  lc <- layout_check(d)
+  expect_match(lc$files[lc$kind == "copies"], "run_v20261117")
+  expect_false(grepl("run_v20261126", lc$files[lc$kind == "copies"]))
+})

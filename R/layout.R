@@ -82,7 +82,7 @@ layout_check <- function(path, max_files = 20000L) {
     grepl("\\.bak([_.-]|$)", basename(f)) |
     grepl("(^|/)_?backups?[^/]*/", f, ignore.case = TRUE) |
     grepl("^ROUND[0-9]+_CHANGES\\.md$", basename(f), ignore.case = TRUE) |
-    (undated != f & undated %in% f))
+    (undated != f & undated %in% f & !dated_cited(path, f)))
   add("copies", bk, function(x) {
     b <- sub("^(.*?/?_?backups?[^/]*)/.*$", "\\1/", x, ignore.case = TRUE)
     ifelse(b != x, b, paste0(ifelse(dirname(x) == ".", "", paste0(dirname(x), "/")), "\u526f\u672c"))
@@ -121,6 +121,14 @@ layout_check <- function(path, max_files = 20000L) {
   }
   if (!length(rows)) return(empty)
   do.call(rbind, rows)
+}
+
+# a dated file the manuscript names (a script listed in the appendix) is
+# the version the paper rests on, not a copy
+dated_cited <- function(path, f) {
+  if (!length(f)) return(logical())
+  txt <- paste(unlist(lapply(paper_qmds(path), read_lines_utf8)), collapse = "\n")
+  vapply(basename(f), function(b) grepl(b, txt, fixed = TRUE), TRUE, USE.NAMES = FALSE)
 }
 
 tidy_lines <- 300L

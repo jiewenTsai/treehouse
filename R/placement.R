@@ -45,9 +45,13 @@ set_placement <- function(path, key, place) {
 
 #' Where each object sits in the draft now
 #'
-#' Looks for the label in paper/*.qmd: as `#label`, `label: label` or an
-#' image file stem. A file named appendix, or text under an Appendix (or
-#' its Chinese word) heading, counts as the appendix.
+#' An object is where it is defined (`{#label}`, `label: label`, or an
+#' image whose file stem is the key). A file named appendix, or text under
+#' an Appendix (or its Chinese word) heading, counts as the appendix. An
+#' object defined in a file of figures and tables (apaquarto keeps floats
+#' there) follows the order of that file: it lists the body's objects,
+#' then the appendix's, and the first object that only the appendix cites
+#' (`@label` or a link to `#label`) starts the appendix part.
 #' @param path The project folder.
 #' @param keys Labels or file stems.
 #' @return A named character vector: main, appendix or off (not found).
@@ -55,23 +59,57 @@ set_placement <- function(path, key, place) {
 paper_placement <- function(path, keys) {
   keys <- unique(keys[nzchar(keys)])
   out <- stats::setNames(rep("off", length(keys)), keys)
-  d <- file.path(path, "paper")
-  if (!length(keys) || !dir.exists(d)) return(out)
-  files <- list.files(d, "\\.qmd$", full.names = TRUE)
-  files <- files[!grepl("\\.[a-z]{2}(-[A-Za-z]{2,4})?\\.qmd$", basename(files))]
+  if (!length(keys)) return(out)
+  files <- paper_qmds(path)
+  if (!length(files)) return(out)
   esc <- function(k) gsub("([^A-Za-z0-9_])", "\\\\\\1", k, perl = TRUE)
+  # each line of the draft, and whether it is in the appendix
+  txt <- list(); app <- list()
   for (f in files) {
-    x <- read_lines_utf8(f)
-    app_file <- grepl("append|\u9644\u9304", basename(f), ignore.case = TRUE)
+    # comments name objects without placing them: blanked, keeping lines
+    one <- paste(read_lines_utf8(f), collapse = "\n")
+    one <- gsub("(?s)<!--.*?-->", "", one, perl = TRUE)
+    x <- strsplit(one, "\n", fixed = TRUE)[[1]]
     h <- grep("^#{1,3}\\s+.*(Appendix|\u9644\u9304)", x, ignore.case = TRUE)[1]
-    for (k in keys) {
-      re <- paste0("(#", esc(k), "\\b|label:\\s*\"?", esc(k), "\"?\\s*$|[/(]", esc(k), "\\.[A-Za-z]+\\b)")
-      i <- grep(re, x, perl = TRUE)
-      if (!length(i)) next
-      here <- if (app_file || (!is.na(h) && i[1] > h)) "appendix" else "main"
-      # the body wins when an object shows in both
-      if (out[[k]] != "main") out[[k]] <- here
+    txt[[f]] <- x
+    app[[f]] <- grepl("append|\u9644\u9304", basename(f), ignore.case = TRUE) |
+      (!is.na(h) & seq_along(x) > h)
+  }
+  float_file <- grepl("figure|table", basename(files), ignore.case = TRUE)
+  where <- function(re, float_ok = TRUE) {
+    hit <- character()
+    for (i in seq_along(files)) {
+      if (!float_ok && float_file[i]) next
+      n <- grep(re, txt[[files[i]]], perl = TRUE)
+      if (length(n)) hit <- c(hit, ifelse(app[[files[i]]][n], "appendix", "main"))
     }
+    hit
+  }
+  body_cites <- function(re) { w <- where(re, float_ok = FALSE); c(main = "main" %in% w, app = "appendix" %in% w) }
+  cite_of <- function(k) paste0("(@", esc(k), "\\b|\\(#", esc(k), "\\))")
+  # a file of floats lists the body's objects, then the appendix's: the
+  # first one that only the appendix cites starts the appendix part
+  float_part <- character()
+  for (f in files[float_file]) {
+    labs <- unique(unlist(regmatches(txt[[f]], gregexpr("(?<=\\{#)[A-Za-z0-9_-]+", txt[[f]], perl = TRUE))))
+    in_app <- FALSE
+    for (l in labs) {
+      cc <- body_cites(cite_of(l))
+      if (cc[["app"]] && !cc[["main"]]) in_app <- TRUE
+      float_part[[l]] <- if (in_app) "appendix" else "main"
+    }
+  }
+  for (k in keys) {
+    def_re <- paste0("(\\{#", esc(k), "[\\s}]|label:\\s*\"?", esc(k), "\"?\\s*$|[/(]", esc(k), "\\.[A-Za-z]+\\b)")
+    def <- where(def_re, float_ok = FALSE)
+    def_float <- any(vapply(files[float_file], function(f) any(grepl(def_re, txt[[f]], perl = TRUE)), TRUE))
+    cc <- body_cites(cite_of(k))
+    out[[k]] <- if (length(def)) {
+      if ("main" %in% def) "main" else "appendix"
+    } else if (!is.na(float_part[k])) float_part[[k]]
+    else if (def_float || any(cc)) {
+      if (cc[["app"]] && !cc[["main"]]) "appendix" else "main"
+    } else "off"
   }
   out
 }

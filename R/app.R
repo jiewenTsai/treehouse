@@ -745,6 +745,10 @@ app_server <- function(poll_ms) {
       cards <- object_cards(p$path)
       labels <- paper_labels(p$path)
       eqs <- paper_equations(p$path)
+      blocks <- paper_code_blocks(p$path)
+      card_labels <- vapply(cards, function(c) c$label, "")
+      # a draft table with a card is shown once, by its card
+      ptab <- Filter(function(t) !(nzchar(t$label) && t$label %in% card_labels), ptab)
       kind_cards <- function(k) Filter(function(c) c$kind == k, cards)
       fig_cards <- kind_cards("figure")
       fig_card <- function(stem) Filter(function(c) c$label == stem, fig_cards)[1][[1]]
@@ -752,9 +756,10 @@ app_server <- function(poll_ms) {
       place <- read_placement(p$path)
       fig_keys <- vapply(fig$stem, function(st) figure_key(labels, st), "")
       now <- paper_placement(p$path, c(fig_keys, vapply(ptab, function(t) t$label, ""),
-        vapply(cards, function(c) c$label, ""), eqs$label))
-      pick_ui <- function(key) if (!is.null(key) && nzchar(key))
-        placement_ui(key, place[key] %||% NA, now[key] %||% NA)
+        card_labels, eqs$label, blocks$label))
+      # an object without a label cannot be placed: say how to give it one
+      pick_ui <- function(key, kind = NULL) if (!is.null(key) && nzchar(key))
+        placement_ui(key, place[key] %||% NA, now[key] %||% NA) else if (!is.null(kind)) no_label_ui(kind)
       htmltools::tagList(
         htmltools::p(class = "kit-hint",
           "\u6bcf\u500b\u7269\u4ef6\u7684\u6a19\u984c\u3001\u8aaa\u660e\uff08note\uff09\u548c\u639b\u5728\u54ea\u7247\u8449\u5b50\uff0c\u5beb\u5728 ",
@@ -777,7 +782,7 @@ app_server <- function(poll_ms) {
           note <- if (nzchar(t$note)) t$note else pl$note %||% NA
           htmltools::div(class = "th-ptable",
             object_title(if (nzchar(t$label)) t$label else t$file, cap),
-            pick_ui(t$label),
+            pick_ui(t$label, "table"),
             safe_markdown(t$md),
             object_note(note, missing = TRUE))
         }),
@@ -786,13 +791,16 @@ app_server <- function(poll_ms) {
           ks <- kind_cards(k)
           # draft formulas that have no card of their own
           loose <- if (k == "equation") eqs[!(nzchar(eqs$label) & eqs$label %in% vapply(ks, function(c) c$label, "")), , drop = FALSE]
+          # code and algorithms the draft shows that have no card
+          lb <- blocks[blocks$kind == k & !(nzchar(blocks$label) & blocks$label %in% card_labels), , drop = FALSE]
           htmltools::tagList(htmltools::h4(object_labels[[k]]),
             if (k == "equation") htmltools::p(class = "kit-hint",
               "\u516c\u5f0f\u8981\u8aaa\u660e\u6bcf\u500b\u7b26\u865f\u7684\u610f\u601d\uff1a\u5beb\u5728\u5361\u7247\u7684 ",
               htmltools::code("symbols:"), "\uff08\u4e00\u884c\u4e00\u500b\uff0c", htmltools::code("\\theta_j: \u53d7\u8a66\u8005 j \u7684\u80fd\u529b"), "\uff09\u3002"),
-            if (!length(ks) && !(k == "equation" && nrow(loose))) htmltools::p(class = "kit-hint", "\u9084\u6c92\u6709\u3002")
+            if (!length(ks) && !(k == "equation" && nrow(loose)) && !nrow(lb)) htmltools::p(class = "kit-hint", "\u9084\u6c92\u6709\u3002")
             else lapply(ks[order(vapply(ks, function(c) c$ok, TRUE))], function(c) object_block(p$path, c, pick_ui(c$label))),
-            if (k == "equation" && nrow(loose)) lapply(seq_len(nrow(loose)), function(i) equation_block(loose[i, ], pick_ui(loose$label[i]))))
+            if (k == "equation" && nrow(loose)) lapply(seq_len(nrow(loose)), function(i) equation_block(loose[i, ], pick_ui(loose$label[i]))),
+            lapply(seq_len(nrow(lb)), function(i) code_block_ui(lb[i, ], pick_ui(lb$label[i], k))))
         }),
         htmltools::h4("\u5831\u544a"),
         if (nzchar(rel)) htmltools::p(class = "kit-hint", "\u986f\u793a\u6700\u65b0\u7684\u7248\u672c\uff1a", htmltools::code(paste0("report/", rel, "/"))),
@@ -1064,6 +1072,27 @@ equation_block <- function(eq, place = NULL) {
       "\u7f3a\u7b26\u865f\u8aaa\u660e\uff1a\u5beb\u4e00\u5f35\u5361\u7247 ",
       htmltools::code(paste0("report/objects/", if (nzchar(eq$label)) eq$label else "eq-<\u540d\u7a31>", ".md")),
       "\uff0c\u5728 symbols: \u5217\u51fa\u6bcf\u500b\u7b26\u865f\u7684\u610f\u601d", if (!nzchar(eq$label)) "\uff1b\u7a3f\u5b50\u88e1\u7684\u516c\u5f0f\u4e5f\u8981\u52a0 {#eq-\u540d\u7a31}", "\u3002"))
+}
+
+# code or an algorithm the draft shows, with no card of its own
+code_block_ui <- function(b, place = NULL) {
+  htmltools::div(class = "th-obj",
+    htmltools::h5(if (nzchar(b$label)) b$label else "\u672a\u547d\u540d",
+      htmltools::span(class = "th-obj-leaf", sprintf("paper/%s \u7b2c %d \u884c", b$file, b$line))),
+    place,
+    # no whitespace between pre and code, or the first line is indented
+    htmltools::tags$pre(class = "th-obj-pre", htmltools::HTML(paste0("<code>",
+      htmltools::htmlEscape(b$text), "</code>"))))
+}
+
+# what to write so an object can be placed
+no_label_ui <- function(kind) {
+  how <- switch(kind,
+    table = "\u5728\u8868\u7684\u5916\u9762\u5305 ::: {#tbl-\u540d\u7a31}\uff0c\u6216\u8868\u984c\u884c\u5beb : \u8868\u984c {#tbl-\u540d\u7a31}",
+    algorithm = "\u5728\u5916\u9762\u5305 ::: {#alg-\u540d\u7a31}",
+    "\u5728\u5916\u9762\u5305 ::: {#lst-\u540d\u7a31}")
+  htmltools::p(class = "kit-hint th-obj-miss",
+    "\u6c92\u6709\u6a19\u7c64\uff0c\u9078\u4e0d\u4e86\u653e\u54ea\u88e1\uff1a", htmltools::code(how), "\u3002")
 }
 
 # the note under an object, as APA prints it
