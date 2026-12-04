@@ -174,3 +174,34 @@ test_that("the start tab shows the top of plan.md and the parent", {
   writeLines("framing A", file.path(d, "framings.md"))
   expect_match(start_summary(p), "framing A")
 })
+
+test_that("a step shows how its last run went", {
+  withr::local_options(treehouse.home = withr::local_tempdir())
+  p <- read_project(fx("p3-form"), today = today)
+  s <- flow_steps(p)
+  expect_true(all(is.na(step_runs(p, s))))
+  dir <- chat_dir(p$path)
+  turn <- function(n, prompt, status = "done")
+    write_json_file(list(turn = n, prompt = prompt, status = status), turn_files(dir, n)$meta)
+  adv <- s$prompt[s$id == "adversarial"]; dots <- s$prompt[s$id == "dots"]
+  turn("0001", dots); turn("0002", adv)
+  r <- step_runs(p, s)
+  expect_equal(r[s$id == "dots"], "done")
+  expect_equal(r[s$id == "adversarial"], "open")      # ran, not done yet
+  turn("0003", adv, "error")
+  expect_equal(step_runs(p, s)[s$id == "adversarial"], "broken")
+  # a job from the step still going counts as running, and hides the buttons
+  write_json_file(list(id = "0001", status = "running", notified = FALSE),
+                  job_files(dir, "0001")$meta)
+  r <- step_runs(p, s)
+  expect_equal(r[s$id == "adversarial"], "running")
+  h <- as.character(flow_ui(p, 2, r))
+  expect_match(h, "th-run-running", fixed = TRUE)
+  expect_false(grepl("data-prompt", h, fixed = TRUE))
+  # a failed gate shows on its step
+  p$plan$gates <- data.frame(gate = "4", state = "FAIL")
+  unlink(job_files(dir, "0001")$meta)
+  s2 <- flow_steps(p)
+  turn("0004", s2$prompt[s2$id == "gate4"])
+  expect_equal(step_runs(p, s2)[s2$id == "gate4"], "fail")
+})

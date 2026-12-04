@@ -135,8 +135,70 @@ current_tab <- function(p) {
   phase_tabs[[as.character(k)]]
 }
 
-flow_ui <- function(p, phases = 0:4) {
+# the gate each step ends with, so a failed gate shows on its step
+step_gates <- c(gate1 = "1", leaves = "2", pyramid = "3", gate4 = "4", gate5 = "5")
+
+#' What the last run of each step did
+#'
+#' A step's button sends its request as a chat message, so the turn whose
+#' prompt is the step's request is that step's run. The step counts as still
+#' running while that turn, or a turn or a background job after it, is
+#' going and no other step was started since.
+#' @param p A project from [read_project()].
+#' @param s Its steps, from [flow_steps()].
+#' @return One value per step: NA (never run here), "running", "done",
+#'   "fail" (its gate failed), "open" (ended, step not done yet) or
+#'   "broken" (the turn stopped or failed).
+#' @keywords internal
+step_runs <- function(p, s = flow_steps(p)) {
+  out <- rep(NA_character_, nrow(s))
+  if (is.null(p$path) || !dir.exists(p$path)) return(out)
+  dir <- chat_dir(p$path)
+  turns <- chat_turns(dir)
+  if (!length(turns)) return(out)
+  metas <- lapply(turns, function(t) read_json_file(turn_files(dir, t)$meta))
+  prompts <- vapply(metas, function(m) as.character(m$prompt %||% "")[1], "")
+  jobs <- job_list(dir)
+  busy <- chat_running(dir) || any(vapply(jobs, function(j)
+    identical(j$status, "running") || !isTRUE(j$notified), TRUE))
+  sent <- s$act == "send" & nzchar(s$prompt)
+  g <- p$plan$gates %||% data.frame(gate = character(), state = character())
+  for (i in which(sent)) {
+    k <- which(prompts == s$prompt[i])
+    if (!length(k)) next
+    k <- max(k)
+    later <- prompts[-seq_len(k)]
+    if (busy && !any(later %in% s$prompt[sent])) { out[i] <- "running"; next }
+    gi <- match(step_gates[s$id[i]], g$gate)
+    out[i] <- if (s$done[i]) "done"
+      else if (!is.na(gi) && gate_kind(g$state[gi]) == "fail") "fail"
+      else if (identical(metas[[k]]$status, "done")) "open"
+      else "broken"
+  }
+  out
+}
+
+# the tag beside a step that says how its last run went
+step_badge <- function(state, gate) {
+  if (is.na(state)) return(NULL)
+  txt <- switch(state,
+    running = "執行中…",
+    done = if (gate) "通過" else "完成",
+    fail = "關卡沒過",
+    open = "跑完了，還沒完成",
+    broken = "沒跑完")
+  look <- state %in% c("fail", "open", "broken")
+  htmltools::span(class = paste0("th-run th-run-", state),
+    title = if (look) "看對話",
+    onclick = if (look) "thChatToggle(true)",
+    txt)
+}
+
+flow_ui <- function(p, phases = 0:4, runs = NULL) {
   s <- flow_steps(p)
+  runs <- runs %||% rep(NA_character_, nrow(s))
+  s$run <- runs
+  any_running <- any(runs %in% "running")
   ph <- if (identical(p$state, "ok")) p$plan$phase$number %||% NA else 0
   cur_phase <- s$phase[s$current][1]
   btn <- function(r, here) {
@@ -156,7 +218,8 @@ flow_ui <- function(p, phases = 0:4) {
         class = paste("btn btn-sm th-fill-btn", if (r$current) "btn-primary"),
         `data-fill` = r$prompt, title = r$prompt,
         if (r$done) "\u518d\u8ac7" else "\u958b\u59cb\u8ac7"),
-      send = if (r$current || (!r$done && here))
+      send = if (any_running) NULL
+      else if (r$current || (!r$done && here))
         htmltools::tags$button(type = "button", class = cls(r$current),
           `data-prompt` = r$prompt, title = r$prompt, "\u57f7\u884c")
       else if (r$done && here)
@@ -178,6 +241,7 @@ flow_ui <- function(p, phases = 0:4) {
           htmltools::tags$li(class = paste(if (r$done) "th-step-done", if (r$current) "th-step-current"),
             htmltools::span(class = "th-step-mark", if (r$done) "\u2713" else if (r$current) "\u25b6" else "\u25cb"),
             htmltools::span(class = "th-step-label", r$label),
+            step_badge(r$run, r$id %in% names(step_gates)),
             btn(r, here))
         })))
     }))
@@ -235,6 +299,12 @@ flow_css <- "
 .th-step-label { flex: 1; }
 .th-step-btn { padding: 0 10px; font-size: .8rem; white-space: nowrap; }
 .th-step-again { opacity: .7; }
+.th-run { font-size: .75rem; padding: 0 8px; border-radius: 999px; white-space: nowrap; border: 1px solid currentColor; }
+.th-run-running { color: #8be9fd; animation: th-run-pulse 1.4s ease-in-out infinite; }
+.th-run-done { color: #21222c; background: #50fa7b; border-color: #50fa7b; }
+.th-run-fail, .th-run-broken { color: #ff5555; cursor: pointer; }
+.th-run-open { color: #f1fa8c; cursor: pointer; }
+@keyframes th-run-pulse { 50% { opacity: .45; } }
 .th-flow-one { grid-template-columns: 1fr; }
 a.th-tab-now::after { content: '\\73fe\\5728'; font-size: .68rem; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: #8be9fd; color: #21222c; vertical-align: middle; }
 "

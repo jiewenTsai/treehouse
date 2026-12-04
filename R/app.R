@@ -526,9 +526,18 @@ app_server <- function(poll_ms) {
     })
 
     # the three phases, each step with a button that asks Claude to do it
+    # how each step's last run went, looked at every two seconds; the steps
+    # are drawn again only when that changes
+    step_state <- shiny::reactiveVal(NULL)
+    shiny::observe({
+      shiny::invalidateLater(2000)
+      p <- cur(); shiny::req(p$state %in% c("ok", "not started"))
+      if (identical(p$state, "ok")) chat_check(p$path)
+      step_state(tryCatch(step_runs(p), error = function(e) NULL))
+    })
     flow_out <- function(phases) shiny::renderUI({
       p <- cur(); shiny::req(p$state %in% c("ok", "not started"))
-      flow_ui(p, phases)
+      flow_ui(p, phases, step_state())
     })
     output$flow_start <- flow_out(0)
     output$flow_p1 <- flow_out(1)
