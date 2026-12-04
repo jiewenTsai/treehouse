@@ -65,6 +65,9 @@ auto_check_one <- function(dir) {
   if (!identical(m$origin, "auto")) a$count <- 0L
   if (!identical(m$status, "done"))
     return(auto_stop(dir, a, "\u4e0a\u4e00\u8f2a\u6c92\u6709\u8dd1\u5b8c\uff0c\u770b\u5c0d\u8a71\u3002"))
+  if (summary_needs_author(m$summary))
+    return(auto_stop(dir, a, paste0("\u7b49\u4f60\u6c7a\u5b9a\uff1a",
+      m$summary$ask %||% m$summary$result %||% "\u770b\u5c0d\u8a71\u6700\u5f8c\u7684\u5361\u7247\u3002")))
   if (length(m$denials))
     return(auto_stop(dir, a, "\u6709\u52d5\u4f5c\u88ab\u64cb\u4e0b\u4f86\uff0c\u770b\u5c0d\u8a71\u3002"))
   if (any(vapply(m$jobs %||% list(), function(j) !identical(j$state, "started"), TRUE)))

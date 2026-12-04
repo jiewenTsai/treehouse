@@ -171,7 +171,8 @@ chat_server <- function(input, output, session, cur) {
     if (shiny::isolate(was_running()) && !run && !isTRUE(shiny::isolate(input$chat_open))) answered(TRUE)
     was_running(run)
     if (run) htmltools::span(class = "th-fab-busy", " \u00b7 \u505a\u4e2d\u2026")
-    else if (answered()) htmltools::span(class = "th-fab-done", " \u00b7 \u505a\u5b8c\u4e86")
+    else if (answered()) htmltools::span(class = "th-fab-done",
+      if (latest_needs_author(chat_dir(p$path))) " \u00b7 \u7b49\u4f60\u6c7a\u5b9a" else " \u00b7 \u505a\u5b8c\u4e86")
   })
   shiny::observeEvent(input$chat_open, if (isTRUE(input$chat_open)) answered(FALSE))
 

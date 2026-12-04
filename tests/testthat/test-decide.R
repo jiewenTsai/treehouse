@@ -1,0 +1,42 @@
+test_that("the summary block is read, hidden from the text and drawn as a card", {
+  txt <- paste("Ran Gate 4.", "", "```treehouse", "status: fail",
+               "result: Gate 4 not passed: D18", "ask: How should sentence 2 change?",
+               "option: Drop the location phrase", "option: Point to Table 2",
+               "suggest: The first; it changes the least", "```", sep = "\n")
+  s <- turn_summary(txt)
+  expect_equal(s$status, "fail")
+  expect_equal(s$result, "Gate 4 not passed: D18")
+  expect_length(s$options, 2)
+  expect_true(summary_needs_author(s))
+  expect_false(grepl("treehouse", strip_summary(txt)))
+  expect_match(strip_summary(txt), "Ran Gate 4.")
+  h <- as.character(summary_ui(s, latest = TRUE))
+  expect_match(h, "th-sum-fail", fixed = TRUE)
+  expect_match(h, 'data-reply="2. Point to Table 2"', fixed = TRUE)
+  expect_false(grepl("data-reply", as.character(summary_ui(s, latest = FALSE))))
+
+  # options alone mean the author has to choose; a plain pass does not
+  expect_equal(turn_summary("```treehouse\noption: A\noption: B\n```")$status, "wait")
+  ok <- turn_summary("```treehouse\nstatus: pass\nresult: all fine\n```")
+  expect_false(summary_needs_author(ok))
+  expect_null(turn_summary("no block here"))
+  expect_null(turn_summary(NULL))
+  # the note goes to Claude with the rest
+  expect_true(any(grepl("info string is treehouse", chat_args(chat_defaults), fixed = TRUE)))
+})
+
+test_that("auto-run stops on a turn that waits for the author", {
+  withr::local_options(treehouse.home = withr::local_tempdir())
+  path <- system.file("fixtures", "p3-form", package = "treehouse")
+  dir <- chat_dir(path)
+  sent <- 0
+  local_mocked_bindings(chat_send = function(...) { sent <<- sent + 1; "x" })
+  auto_set(path, TRUE)
+  write_json_file(list(turn = "0001", prompt = "x", status = "done", step = "write",
+                       summary = list(status = "wait", ask = "Which framing?")),
+                  turn_files(dir, "0001")$meta)
+  auto_check()
+  expect_equal(sent, 0)
+  expect_match(auto_get(dir)$note, "Which framing?", fixed = TRUE)
+  expect_true(latest_needs_author(dir))
+})

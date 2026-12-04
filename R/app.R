@@ -115,6 +115,8 @@ app_ui <- function(request) {
     htmltools::tags$script(htmltools::HTML(folder_js)),
     htmltools::tags$script(htmltools::HTML(flow_js)),
     htmltools::tags$style(htmltools::HTML(flow_css)),
+    htmltools::tags$script(htmltools::HTML(summary_js)),
+    htmltools::tags$style(htmltools::HTML(summary_css)),
     htmltools::tags$style(htmltools::HTML(tree_list_css)),
     htmltools::tags$style(htmltools::HTML(manuscript_css)),
     kitDesign::kit_navgroups(list(

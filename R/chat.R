@@ -176,7 +176,7 @@ chat_args <- function(cfg, session_id = NULL, extra = character(),
     "--permission-mode", "dontAsk",
     "--tools", paste(tools, collapse = ","),
     "--allowedTools", allowed,
-    "--append-system-prompt", chat_system_note,
+    "--append-system-prompt", paste(chat_system_note, summary_note),
     # --restricted skips the user's settings, so say it here: a full context
     # is compacted, not cut off
     "--autocompact", "auto",
@@ -403,6 +403,7 @@ chat_finish <- function(path, dir, turn, status = NULL) {
     meta$cost_total <- res$total_cost_usd
   }
   meta$result_text <- res$result
+  meta$summary <- turn_summary(res$result)
   meta$subtype <- res$subtype
   meta$duration_s <- if (!is.null(res$duration_ms)) round(res$duration_ms / 1000) else NULL
   meta$context <- ev$context
@@ -683,7 +684,7 @@ turn_ui <- function(path, dir, turn, latest = TRUE) {
     if (e$kind == "tool") tools <- c(tools, tool_summary(e$name, e$input, path))
     else if (e$kind == "compact") { flush(); body[[length(body) + 1]] <- htmltools::div(class = "th-chat-compact",
       "\u5c0d\u8a71\u5feb\u6eff\u4e86\uff0c\u5df2\u81ea\u52d5\u58d3\u7e2e\uff1a\u524d\u9762\u7684\u5167\u5bb9\u63db\u6210\u6458\u8981\uff0c\u5c0d\u8a71\u7e7c\u7e8c\u3002") }
-    else { flush(); body[[length(body) + 1]] <- htmltools::div(class = "th-chat-claude", safe_markdown(strip_job_lines(e$text))) }
+    else { flush(); body[[length(body) + 1]] <- htmltools::div(class = "th-chat-claude", safe_markdown(strip_summary(strip_job_lines(e$text)))) }
   }
   flush()
   foot <- turn_footer(meta, turn, latest)
@@ -695,7 +696,9 @@ turn_ui <- function(path, dir, turn, latest = TRUE) {
       htmltools::div(meta$prompt %||% "")),
     body,
     if (running) htmltools::div(class = "th-chat-wait", "Claude \u6b63\u5728\u505a\u2026"),
-    foot)
+    foot,
+    # what came out and what to decide, last, next to the chat box
+    if (!running) summary_ui(meta$summary %||% turn_summary(meta$result_text), latest))
 }
 
 # Claude Code says so when it is not logged in, or the login has expired
