@@ -167,11 +167,14 @@ chat_plugin_dirs <- function(cfg) {
 }
 
 # The command line for one turn. The prompt goes in on stdin.
+# With remote = TRUE the same session settings start an interactive
+# session in the background with Remote Control on (see remote.R).
 chat_args <- function(cfg, session_id = NULL, extra = character(),
-                      plugin_dirs = character()) {
+                      plugin_dirs = character(), remote = NULL) {
   allowed <- chat_allowed(cfg, extra)
   tools <- unique(c(chat_safe_tools, chat_ask_tools, sub("\\(.*$", "", extra)))
-  c("-p", "--output-format", "stream-json", "--verbose",
+  c(if (is.null(remote)) c("-p", "--output-format", "stream-json", "--verbose")
+    else c("--bg", "--remote-control", remote, "--name", remote),
     "--restricted", "--strict-mcp-config",
     "--permission-mode", "dontAsk",
     "--tools", paste(tools, collapse = ","),
@@ -180,7 +183,7 @@ chat_args <- function(cfg, session_id = NULL, extra = character(),
     # --restricted skips the user's settings, so say it here: a full context
     # is compacted, not cut off
     "--autocompact", "auto",
-    if (is.finite(cfg$budget_usd) && cfg$budget_usd > 0)
+    if (is.null(remote) && is.finite(cfg$budget_usd) && cfg$budget_usd > 0)
       c("--max-budget-usd", format(cfg$budget_usd)),
     if (nzchar(cfg$model)) c("--model", cfg$model),
     if (nzchar(cfg$effort %||% "")) c("--effort", cfg$effort),
@@ -312,6 +315,7 @@ chat_send <- function(path, prompt, extra = character(), cfg = chat_config(),
   if (!nzchar(trimws(prompt))) stop("The message is empty.", call. = FALSE)
   dir <- chat_dir(path)
   if (chat_running(dir)) stop("Claude is still working on the last message.", call. = FALSE)
+  if (remote_active(dir)) stop(remote_busy_msg, call. = FALSE)
   claude <- find_claude(cfg)
   if (!nzchar(claude)) stop("Cannot find the claude program. Set its path in the chat settings.", call. = FALSE)
   # an earlier turn left running by a restart is closed first

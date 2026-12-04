@@ -283,6 +283,20 @@ steps sends the next step when one is done. It stops when a step is not done
 yet (Claude is waiting for you), when a call was refused, at steps you start
 yourself (the plan, the writing language, Word), and after six turns in a row.
 
+Claude ends each reply with a short block that treehouse draws as a card at
+the end of the turn: 通過, 沒過, 完成 or 等你決定, one line on what came out,
+the question for you, one button per option, and its suggestion. Pressing an
+option sends it as your answer. Auto-run stops on a card that waits for you.
+
+**📱 開到手機** moves the project's chat to Remote Control: treehouse starts
+the same conversation, with the same tools and the mentor plugin, as a
+background Claude Code session named `th-<project>`, so you can carry on in
+the Claude app or at claude.ai/code. The chat here locks until you press
+**收回到 treehouse**, which stops that session and carries on here from what
+was said on the phone. The computer and treehouse must stay on. A folder
+Claude Code has not trusted yet cannot start in the background: open it once
+with **在終端機接著做** and accept the trust prompt.
+
 Skills work by asking in words or by typing `/skill-name`; the panel lists
 the skills the last turn could use. Claude Code's own commands (`/clear`,
 `/model`, `/compact`) do not: the panel has a button for a new

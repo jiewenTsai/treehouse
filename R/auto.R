@@ -55,7 +55,7 @@ auto_check_one <- function(dir) {
   if (!file.exists(pf)) return(invisible())
   path <- read_lines_utf8(pf)[1]
   if (!dir.exists(path)) return(invisible())
-  if (chat_check(path) || jobs_busy(dir)) return(invisible())
+  if (remote_active(dir) || chat_check(path) || jobs_busy(dir)) return(invisible())
   turns <- chat_turns(dir)
   if (!length(turns)) return(invisible())
   last <- turns[length(turns)]

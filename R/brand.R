@@ -226,6 +226,9 @@ details > summary { color: #f8f8f2; }
 .th-chat-status { color: var(--th-muted); }
 .th-st-error, .th-st-interrupted { color: #ff5555; }
 .th-st-cancelled { color: #f1fa8c; }
+.th-remote { border: 2px solid #8be9fd; background: #21222c; padding: 8px 12px; border-radius: 8px; margin-bottom: 8px; }
+.th-remote p { margin: 4px 0; font-size: .85rem; }
+.th-remote-btns { display: flex; gap: 8px; margin-top: 6px; }
 .th-chat-denied { border-left: 4px solid #f1fa8c; background: #21222c; padding: 8px 12px; border-radius: 6px; margin-top: 8px; }
 .th-chat-jobs { border-left: 4px solid #8be9fd; background: #21222c; padding: 8px 12px; border-radius: 6px; margin-top: 8px; font-size: .9rem; }
 .th-chat-jobs .th-allow { margin-left: 8px; }

@@ -175,7 +175,8 @@ jobs_check <- function() {
     pf <- file.path(dir, "path.txt")
     if (!file.exists(pf)) next
     path <- read_lines_utf8(pf)[1]
-    if (!dir.exists(path) || chat_running(dir)) next
+    # a chat on the phone cannot be told; it waits until it comes back
+    if (!dir.exists(path) || chat_running(dir) || remote_active(dir)) next
     msg <- job_message(j, log_tail(job_files(dir, j$id)$log))
     res <- tryCatch(chat_send(path, msg, origin = "job"), error = function(e) e)
     j$notified <- TRUE
