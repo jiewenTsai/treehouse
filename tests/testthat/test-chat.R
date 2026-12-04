@@ -404,3 +404,10 @@ test_that("a finished turn's output is parsed once", {
   writeLines('{"type":"system","subtype":"init","session_id":"s2","model":"m"}', f)
   expect_equal(parse_stream_cached(f)$session_id, "s2")
 })
+
+test_that("the line diff keeps common lines and marks the rest", {
+  d <- line_diff(c("a", "b", "c", "d"), c("a", "x", "c", "d", "e"), context = 5L)
+  expect_equal(d, c(" a", "-b", "+x", " c", " d", "+e"))
+  expect_equal(line_diff(c("a", "b"), c("a", "b")), character())
+  expect_equal(line_diff(character(), c("a")), "+a")
+})

@@ -758,19 +758,30 @@ line_diff <- function(old, new, context = 2L, max_cells = 4e6) {
   if (as.numeric(length(a)) * length(b) > max_cells) {
     ops <- c(paste0("-", a), paste0("+", b))
   } else {
-    # longest common subsequence on the changed middle
+    # longest common subsequence on the changed middle. Lines become
+    # integers, and each row of the table is one vector step: from the
+    # right, a cell is the larger of the row below and a match plus one,
+    # carried left by cummax.
     la <- length(a); lb <- length(b)
+    u <- unique(c(a, b)); ia <- match(a, u); ib <- match(b, u)
     L <- matrix(0L, la + 1L, lb + 1L)
-    for (i in rev(seq_len(la))) for (j in rev(seq_len(lb)))
-      L[i, j] <- if (identical(a[i], b[j])) L[i + 1L, j + 1L] + 1L else max(L[i + 1L, j], L[i, j + 1L])
-    ops <- character(); i <- 1L; j <- 1L
-    while (i <= la || j <= lb) {
-      if (i <= la && j <= lb && identical(a[i], b[j])) { ops <- c(ops, paste0(" ", a[i])); i <- i + 1L; j <- j + 1L }
-      else if (i <= la && (j > lb || L[i + 1L, j] >= L[i, j + 1L])) { ops <- c(ops, paste0("-", a[i])); i <- i + 1L }
-      else { ops <- c(ops, paste0("+", b[j])); j <- j + 1L }
+    for (i in rev(seq_len(la))) {
+      nx <- L[i + 1L, ]
+      cand <- pmax(nx[seq_len(lb)], ifelse(ib == ia[i], nx[seq_len(lb) + 1L] + 1L, 0L))
+      L[i, seq_len(lb)] <- rev(cummax(rev(cand)))
     }
+    ops <- character(la + lb); k <- 0L; i <- 1L; j <- 1L
+    while (i <= la || j <= lb) {
+      k <- k + 1L
+      if (i <= la && j <= lb && ia[i] == ib[j]) { ops[k] <- paste0(" ", a[i]); i <- i + 1L; j <- j + 1L }
+      else if (i <= la && (j > lb || L[i + 1L, j] >= L[i, j + 1L])) { ops[k] <- paste0("-", a[i]); i <- i + 1L }
+      else { ops[k] <- paste0("+", b[j]); j <- j + 1L }
+    }
+    ops <- ops[seq_len(k)]
   }
-  all <- c(paste0(" ", old[seq_len(pre)]), ops, paste0(" ", old[seq_len(suf) + n - suf]))
+  # paste0() on no lines would give one stray " "
+  ctx <- function(x) if (length(x)) paste0(" ", x) else character()
+  all <- c(ctx(old[seq_len(pre)]), ops, ctx(old[seq_len(suf) + n - suf]))
   ch <- which(!startsWith(all, " "))
   if (!length(ch)) return(character())
   keep <- rep(FALSE, length(all))
