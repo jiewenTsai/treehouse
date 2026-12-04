@@ -187,7 +187,7 @@ test_that("the start tab shows the top of plan.md and the parent", {
   # one field per line, not one long paragraph; a table after them stays a table
   p2 <- list(path = d, plan = list(raw = c("# T", "Working title: W", "Status: active", "Guidelines\uff08note\uff09\uff1aG",
     "| Gate | State |", "|---|---|", "| 1 | ok |")))
-  h <- as.character(safe_markdown(start_summary(p2)))
+  h <- as.character(kitDesign::kit_safe_markdown(start_summary(p2)))
   expect_match(h, "<li><strong>Working title</strong>: W</li>", fixed = TRUE)
   expect_match(h, "<li><strong>Status</strong>: active</li>", fixed = TRUE)
   expect_match(h, "<li><strong>Guidelines</strong>\uff08note\uff09\uff1a G</li>", fixed = TRUE)

@@ -15,8 +15,11 @@ figures (each traced to its data and script), shows the draft itself in
 each language, and takes back the Word file you edited.
 
 The interface is built with [kitDesign](https://github.com/jiewenTsai/kitDesign)
-(its components, typeface and layout), with treehouse's own logo and colour
-through `kit_brand()`.
+(0.10.1 or later: its components, typeface and layout), with treehouse's own
+logo and colour through `kit_brand()`. The chat side panel, its turns and
+summary card, the file diffs, the usage meters, the notices with a fix
+button, the polling timers and the file caches are kitDesign's; treehouse
+keeps only the dark colours for them.
 
 ## Install
 
@@ -193,6 +196,17 @@ inconclusive, described, dropped), and a leaf shows its object (→ Figure
 that name it, and two buttons: **跑這片** sends it to Claude, **改這片**
 fills the chat box for you to say what to change. A static picture of the
 tree is kept below the list as an overview.
+
+Each sub-claim and leaf also shows the draft heading it sits under. The
+headings follow the tree (mentor's rule): under Theory and Results one
+`##` per sub-claim with `{#claim-2}`, one `###` per leaf with `{#leaf-2a}`
+when a sub-claim shows two or more leaves, in tree order; a heading names
+a topic and the verdict is its first sentence; at most one body figure or
+table under a lowest heading. When the draft does not match, a notice
+above the tree lists each place (file and line) and a button asks Claude
+to fix the headings: it lists the changes first and edits the draft only
+when you agree. The pyramid table in plan.md is checked against the
+printed headings too.
 
 ## Objects
 

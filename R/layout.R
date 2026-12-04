@@ -153,8 +153,8 @@ layout_prompt <- function(lc) {
 # the notice on the project page
 layout_ui <- function(lc, busy = FALSE) {
   if (is.null(lc) || !nrow(lc)) return(NULL)
-  kitDesign::kit_callout(
-    htmltools::strong(sprintf("\u9019\u500b\u5c08\u6848\u8a72\u6574\u7406\u4e86\uff08%d \u8655\uff09", nrow(lc))),
+  kitDesign::kit_notice(
+    sprintf("\u9019\u500b\u5c08\u6848\u8a72\u6574\u7406\u4e86\uff08%d \u8655\uff09", nrow(lc)),
     htmltools::p(class = "kit-hint",
       "\u653e\u932f\u4f4d\u7f6e\u7684\u6a94 treehouse \u770b\u4e0d\u5230\uff1b\u526f\u672c\u548c\u592a\u9577\u7684 plan.md\u3001tests.md \u6703\u8b93 Claude \u548c\u4f60\u90fd\u6293\u4e0d\u5230\u91cd\u9ede\u3002"),
     htmltools::tags$ul(lapply(seq_len(nrow(lc)), function(i) htmltools::tags$li(
@@ -162,11 +162,10 @@ layout_ui <- function(lc, busy = FALSE) {
       if (lc$n[i] > 0) sprintf("\uff08%d \u500b\uff0c\u4f8b\u5982 %s\uff09", lc$n[i], lc$files[i])
       else if (nzchar(lc$files[i])) paste0("\uff08", lc$files[i], "\uff09"),
       " \u2192 ", lc$should[i]))),
-    if (!busy) htmltools::tags$button(type = "button", class = "btn btn-sm btn-warning th-step-btn",
+    action = if (!busy) htmltools::tags$button(type = "button", class = "btn btn-sm btn-warning th-step-btn",
       `data-prompt` = layout_prompt(lc), `data-step` = "",
       "\u8acb Claude \u6574\u7406"),
-    htmltools::p(class = "kit-hint",
-      "Claude \u6703\u5148\u5217\u5c0d\u7167\u8868\u554f\u4f60\uff0c\u4f60\u540c\u610f\u624d\u642c\uff1b\u642c\u5230 archive/\uff0c\u4ec0\u9ebc\u90fd\u4e0d\u522a\u3002"))
+    note = "Claude \u6703\u5148\u5217\u5c0d\u7167\u8868\u554f\u4f60\uff0c\u4f60\u540c\u610f\u624d\u642c\uff1b\u642c\u5230 archive/\uff0c\u4ec0\u9ebc\u90fd\u4e0d\u522a\u3002")
 }
 
 # the request that asks Claude to write the symbols as LaTeX
@@ -185,15 +184,15 @@ bare_math_prompt <- function(bm) {
 bare_math_ui <- function(bm, busy = FALSE) {
   if (is.null(bm) || !nrow(bm)) return(NULL)
   ex <- utils::head(bm, 4)
-  kitDesign::kit_callout(
-    htmltools::strong(sprintf("\u6709 %d \u884c\u7684\u884c\u5167\u7b26\u865f\u4e0d\u662f LaTeX", nrow(bm))),
+  kitDesign::kit_notice(
+    sprintf("\u6709 %d \u884c\u7684\u884c\u5167\u7b26\u865f\u4e0d\u662f LaTeX", nrow(bm)),
     htmltools::p(class = "kit-hint",
       "\u7b26\u865f\u5beb\u6210\u7d14\u6587\u5b57\u6216 Unicode\uff08\u4f8b\u5982 c_ik\u3001\u03bb_i\uff09\uff0c\u9019\u88e1\u5148\u7167\u516c\u5f0f\u986f\u793a\uff0c\u4f46 Word \u548c PDF \u4e0d\u6703\uff1b\u8981\u5beb\u6210 ",
       htmltools::code("$c_{ik}$"), "\u3001", htmltools::code("$\\lambda_i$"), "\u3002"),
     htmltools::tags$ul(lapply(seq_len(nrow(ex)), function(i) htmltools::tags$li(
       htmltools::code(paste0(ex$file[i], ":", ex$line[i])), " ", ex$hits[i]))),
     if (nrow(bm) > 4) htmltools::p(class = "kit-hint", sprintf("\u2026\u9084\u6709 %d \u884c\u3002", nrow(bm) - 4)),
-    if (!busy) htmltools::tags$button(type = "button", class = "btn btn-sm btn-warning th-step-btn",
+    action = if (!busy) htmltools::tags$button(type = "button", class = "btn btn-sm btn-warning th-step-btn",
       `data-prompt` = bare_math_prompt(bm), `data-step` = "",
       "\u8acb Claude \u6539\u6210 LaTeX"))
 }

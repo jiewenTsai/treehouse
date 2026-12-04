@@ -55,10 +55,10 @@ test_that("LaTeX survives the Markdown and is marked for MathJax", {
              "", "$$", "\\log \\frac{P}{Q} = x_{1}", "$$", "",
              "where $a_{il}$ is *x*, `$a_b$` is code, costs $5 and $6.", "",
              "```", "$$ code $$", "```", "\\(b_{il}\\) and \\[x<y\\]", sep = "\n")
-  h <- as.character(safe_markdown(x))
+  h <- as.character(kitDesign::kit_safe_markdown(x))
   expect_match(h, "\\[P(X_i = k \\mid \\theta) = a_{il}(\\theta - b_{il}) \\tag{1}\\]", fixed = TRUE)
   expect_match(h, "\\[\\log \\frac{P}{Q} = x_{1}\\]", fixed = TRUE)
-  expect_match(h, '<span class="th-math">\\(a_{il}\\)</span>', fixed = TRUE)
+  expect_match(h, '<span class="kit-math">\\(a_{il}\\)</span>', fixed = TRUE)
   expect_match(h, "<code>$a_b$</code>", fixed = TRUE)
   expect_match(h, "costs $5 and $6.", fixed = TRUE)
   expect_match(h, "$$ code $$", fixed = TRUE)

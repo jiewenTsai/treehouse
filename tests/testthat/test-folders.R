@@ -41,7 +41,7 @@ test_that("cards show the whole path with a copy button and a menu", {
 test_that("the chat is a side panel, not a tab", {
   expect_false("chat" %in% names(project_tabs))
   h <- as.character(chat_ui())
-  expect_match(h, "id=\"th-chat-panel\"", fixed = TRUE)
+  expect_match(h, "id=\"chat_panel\"", fixed = TRUE)
   expect_match(h, "id=\"chat_text\"", fixed = TRUE)
   expect_match(h, "thChatToggle(true)", fixed = TRUE)
 })

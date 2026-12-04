@@ -117,16 +117,25 @@ Citable rule (final wording): If items have four skewed categories and the sampl
 Template profile: Fennimore-Tal & Quist (2025), counting unit = English words of body text, headings, captions, tables and references excluded. Section order: Abstract, Introduction (no heading), Method, Results, Discussion. Heading style: APA level 1 only. Paragraphs and words: Abstract 1 / 60 (unstructured); Introduction 1 / 110; Method 1 / 120; Results 1 / 110; Discussion 1 / 100. Figures and tables: 2 figures, 2 tables. Abstract form: one unstructured paragraph, ends with the rule. References: 6.
 
 ### Pyramid
-| Section | Level | Label (printed) | Verdict (first sentence) | Object | Leaf or purpose |
-|---------|-------|-----------------|--------------------------|--------|-----------------|
-| Introduction | 1 (no heading) | - | Researchers who build short scales with four response options often check how many factors to keep with parallel analysis. | - | HARM (complication) |
-| Method | 1 | Method | We simulated eight items from a two-factor model and ran both methods on the same data sets. | Figure 1, Table 1 | design block, replication |
-| Results | 1 | Results | With 100 cases, Pearson parallel analysis kept too few factors in 30.5% of data sets, and polychoric parallel analysis did better; with 300 cases both were always right. | - | 1, 2, 3 |
-| Results | object | Table 2. Factors kept by method and cell | Pearson errors were all too few factors; polychoric estimation warned in 1.5% of data sets at n = 100. | Table 2 | 1a, 1b, 3a |
-| Results | object | Figure 2. Correct retention by sample size and method | Polychoric parallel analysis was right 15.0 points more often at n = 100 and equally often at n = 300. | Figure 2 | 2a, 2b |
-| Method | object | Table 1. Design and replication of the parent | Cell R reproduced the parent's accuracy within .05. | Table 1 | replication |
-| Method | object | Figure 1. Simulation design | Three cells, one data set to both methods. | Figure 1 | design block |
-| Discussion | 1 | Discussion | We found that the Pearson rule loses accuracy with four skewed categories and 100 cases. | - | rule; boundary as limitations |
+| Section | Level | Label (printed) | Verdict (first sentence) | Object | Node |
+|---------|-------|-----------------|--------------------------|--------|------|
+| Introduction | para | - | Researchers who build short scales with four response options often check how many factors to keep with parallel analysis. | - | HARM |
+| Method | 1 | Method | We simulated eight items from a two-factor model and ran both methods on the same data sets. | - | design |
+| Method | 2 | Data-generating model | The model had loadings of .55 and a factor correlation of .30, the parent's levels. | Figure 1 | design |
+| Method | 2 | Cells and methods | The three cells are listed in Table 1. | Table 1 | design |
+| Results | 1 | Results | With 100 cases, Pearson parallel analysis kept too few factors in 30.5% of data sets, and polychoric parallel analysis did better; with 300 cases both were always right. | - | TOP |
+| Results | 2 | Pearson parallel analysis with 100 cases | — | - | 1 |
+| Results | 3 | Accuracy | With 100 cases, Pearson parallel analysis kept two factors in 69.5% of data sets. | Table 2 | 1a |
+| Results | 3 | Direction of errors | Every error of Pearson parallel analysis kept too few factors, at 100 cases and at 300. | - | 1b |
+| Results | 2 | Polychoric against Pearson | — | - | 2 |
+| Results | 3 | With 100 cases | Polychoric parallel analysis kept two factors in 84.5%, a gain of 15.0 points. | Figure 2 | 2a |
+| Results | 3 | With 300 cases | With 300 cases, both methods kept two factors in every data set. | - | 2b |
+| Results | 2 | Polychoric estimation with 100 cases | Polychoric estimation warned in 1.5% of data sets with 100 cases. | - | 3 |
+| Results | object | Table 2. Factors kept by method and cell | Pearson errors were all too few factors; polychoric estimation warned in 1.5% of data sets at n = 100. | Table 2 | 1a |
+| Results | object | Figure 2. Correct retention by sample size and method | Polychoric parallel analysis was right 15.0 points more often at n = 100 and equally often at n = 300. | Figure 2 | 2a |
+| Method | object | Table 1. Design and replication of the parent | Cell R reproduced the parent's accuracy within .05. | Table 1 | design |
+| Method | object | Figure 1. Simulation design | Three cells, one data set to both methods. | Figure 1 | design |
+| Discussion | 1 | Discussion | We found that the Pearson rule loses accuracy with four skewed categories and 100 cases. | - | rule |
 
 ### Terms
 | Object | Name | Symbol |

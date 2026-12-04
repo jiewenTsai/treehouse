@@ -57,7 +57,7 @@ test_that("only connections from this computer may chat", {
 })
 
 test_that("markdown from Claude cannot carry script", {
-  h <- as.character(safe_markdown("hi <img src=x onerror=alert(1)> `a<b` [x](javascript:alert(1)) [y](https://a.org)\n\n```\n<b>\n```"))
+  h <- as.character(kitDesign::kit_safe_markdown("hi <img src=x onerror=alert(1)> `a<b` [x](javascript:alert(1)) [y](https://a.org)\n\n```\n<b>\n```"))
   expect_false(grepl("<img", h, fixed = TRUE))
   expect_false(grepl("javascript:", h, fixed = TRUE))
   expect_true(grepl("<code>a&lt;b</code>", h, fixed = TRUE))
@@ -65,12 +65,12 @@ test_that("markdown from Claude cannot carry script", {
 })
 
 test_that("line_diff shows what changed", {
-  d <- line_diff(c("a", "b", "c", "d", "e", "f", "g"), c("a", "b", "c", "X", "e", "f", "g", "h"))
+  d <- kitDesign::kit_line_diff(c("a", "b", "c", "d", "e", "f", "g"), c("a", "b", "c", "X", "e", "f", "g", "h"))
   expect_true("-d" %in% d && "+X" %in% d && "+h" %in% d)
   expect_false(" a" %in% d)          # outside the context
-  expect_equal(line_diff(letters, letters), character())
+  expect_equal(kitDesign::kit_line_diff(letters, letters), character())
   # a changed line shows the old line first, then the new one
-  d2 <- line_diff(c("x", "old", "y"), c("x", "new", "y"))
+  d2 <- kitDesign::kit_line_diff(c("x", "old", "y"), c("x", "new", "y"))
   expect_lt(which(d2 == "-old"), which(d2 == "+new"))
   h <- as.character(file_diff_ui(list(file = "a.md", kind = "modified", add = 1, del = 1, diff = d2)))
   expect_true(grepl("&lt;|-old</span>\n<span", h) || grepl("-old</span>\n", h))
@@ -397,17 +397,18 @@ test_that("a finished turn's output is parsed once", {
   f <- withr::local_tempfile(fileext = ".jsonl")
   writeLines('{"type":"system","subtype":"init","session_id":"s1","model":"m"}', f)
   expect_equal(parse_stream_cached(f)$session_id, "s1")
-  assign(f, list(key = get(f, envir = stream_cache)$key, value = list(session_id = "cached")),
-         envir = stream_cache)
-  expect_equal(parse_stream_cached(f)$session_id, "cached")
+  n <- 0
+  testthat::with_mocked_bindings(parse_stream_cached(f),
+    parse_stream = function(file) { n <<- n + 1; list(session_id = "x") })
+  expect_equal(n, 0)
   Sys.sleep(1.1)
   writeLines('{"type":"system","subtype":"init","session_id":"s2","model":"m"}', f)
   expect_equal(parse_stream_cached(f)$session_id, "s2")
 })
 
 test_that("the line diff keeps common lines and marks the rest", {
-  d <- line_diff(c("a", "b", "c", "d"), c("a", "x", "c", "d", "e"), context = 5L)
+  d <- kitDesign::kit_line_diff(c("a", "b", "c", "d"), c("a", "x", "c", "d", "e"), context = 5L)
   expect_equal(d, c(" a", "-b", "+x", " c", " d", "+e"))
-  expect_equal(line_diff(c("a", "b"), c("a", "b")), character())
-  expect_equal(line_diff(character(), c("a")), "+a")
+  expect_equal(kitDesign::kit_line_diff(c("a", "b"), c("a", "b")), character())
+  expect_equal(kitDesign::kit_line_diff(character(), c("a")), "+a")
 })

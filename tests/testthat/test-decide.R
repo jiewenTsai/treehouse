@@ -11,7 +11,7 @@ test_that("the summary block is read, hidden from the text and drawn as a card",
   expect_false(grepl("treehouse", strip_summary(txt)))
   expect_match(strip_summary(txt), "Ran Gate 4.")
   h <- as.character(summary_ui(s, latest = TRUE))
-  expect_match(h, "th-sum-fail", fixed = TRUE)
+  expect_match(h, "kit-chat-summary-fail", fixed = TRUE)
   expect_match(h, 'data-reply="2. Point to Table 2"', fixed = TRUE)
   expect_false(grepl("data-reply", as.character(summary_ui(s, latest = FALSE))))
 

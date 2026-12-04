@@ -183,7 +183,7 @@ note_card <- function(n, i, busy = FALSE) {
       htmltools::div(class = paste("th-note-reply", if (th$who[k] == "Claude") "th-note-claude" else "th-note-author"),
         htmltools::strong(if (th$who[k] == "Claude") "Claude" else "\u4f60"),
         htmltools::span(class = "th-note-date", paste0(" ", th$date[k], "\uff1a")),
-        htmltools::div(class = "th-md", safe_markdown(th$text[k]))))),
+        htmltools::div(class = "th-md", kitDesign::kit_safe_markdown(th$text[k]))))),
     if (!busy) htmltools::div(class = "th-note-acts",
       if (st == "open" && !nrow(th))
         htmltools::tags$button(type = "button", class = "btn btn-sm btn-link th-note-act",

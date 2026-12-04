@@ -190,14 +190,11 @@ jobs_check <- function() {
 jobs_loop <- function() {
   if (isTRUE(th_state$jobs_loop)) return(invisible())
   th_state$jobs_loop <- TRUE
-  # Shiny's own timer, not later::later(): Shiny takes a pending later()
-  # delay, given in seconds, as milliseconds, and would then wake every few
-  # milliseconds for as long as the app runs (about 8% of a core)
-  shiny::observe({
-    shiny::invalidateLater(10000, session = NULL)
+  # Shiny's own timer (kit_every), not later::later()
+  kitDesign::kit_every(10000, function() {
     tryCatch(jobs_check(), error = function(e) NULL)
     tryCatch(auto_check(), error = function(e) NULL)
-  }, domain = NULL)
+  }, session = NULL, on_error = function(e) NULL)
   invisible()
 }
 
@@ -218,7 +215,7 @@ job_state_label <- c(running = "\u8dd1\u4e2d", done = "\u8dd1\u5b8c\u4e86", fail
 # under a turn: what became of the commands it asked for
 turn_jobs_ui <- function(jobs, turn, latest) {
   if (!length(jobs)) return(NULL)
-  htmltools::div(class = "th-chat-jobs",
+  kitDesign::kit_chat_alert(NULL, warn = FALSE,
     lapply(seq_along(jobs), function(i) {
       j <- jobs[[i]]
       switch(j$state,
@@ -238,8 +235,7 @@ turn_jobs_ui <- function(jobs, turn, latest) {
 jobs_ui <- function(dir) {
   js <- Filter(function(j) identical(j$status, "running") || !isTRUE(j$notified), job_list(dir))
   if (!length(js)) return(NULL)
-  htmltools::div(class = "th-chat-jobs th-chat-jobs-now",
-    htmltools::strong("\u80cc\u666f\u57f7\u884c"),
+  kitDesign::kit_chat_alert("\u80cc\u666f\u57f7\u884c", warn = FALSE,
     lapply(js, function(j) htmltools::div(
       htmltools::code(j$cmd), " \u00b7 ", job_state_label[[j$status]] %||% j$status,
       " \u00b7 ", job_minutes(j), " \u5206\u9418",

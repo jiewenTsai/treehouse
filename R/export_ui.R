@@ -48,7 +48,7 @@ export_server <- function(input, output, session, cur) {
 
   output$export_sheet <- shiny::renderUI({
     p <- cur(); shiny::req(p$state == "ok")
-    safe_markdown(check_sheet(p$path))
+    kitDesign::kit_safe_markdown(check_sheet(p$path))
   })
 
   word_done <- shiny::reactiveVal(NULL)

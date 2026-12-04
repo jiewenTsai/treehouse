@@ -284,17 +284,7 @@ read_json_file <- function(f, default = list()) {
 }
 # the same, kept until the file's size or time changes: a turn's meta is
 # read every few seconds while a project is open
-json_cache <- new.env(parent = emptyenv())
-read_json_cached <- function(f, default = list()) {
-  i <- file.info(f, extra_cols = FALSE)
-  if (is.na(i$size)) return(default)
-  key <- paste(i$size, format(i$mtime, "%Y-%m-%d %H:%M:%OS6"))
-  hit <- json_cache[[f]]
-  if (!is.null(hit) && identical(hit$key, key)) return(hit$value)
-  v <- read_json_file(f, default)
-  assign(f, list(key = key, value = v), envir = json_cache)
-  v
-}
+read_json_cached <- kitDesign::kit_file_cache(function(f) read_json_file(f), default = list())
 write_json_file <- function(x, f) {
   write_atomic(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null", digits = NA,
                                 pretty = TRUE), f)
@@ -541,16 +531,9 @@ chat_finish <- function(path, dir, turn, status = NULL) {
 # ---- reading claude's output -------------------------------------------------
 
 # A finished turn's output does not change, so the history reads each one once
-stream_cache <- new.env(parent = emptyenv())
+stream_reader <- kitDesign::kit_file_cache(function(f) parse_stream(f))
 parse_stream_cached <- function(file) {
-  i <- file.info(file, extra_cols = FALSE)
-  if (is.na(i$size)) return(parse_stream(file))
-  key <- paste(i$size, format(i$mtime, "%Y-%m-%d %H:%M:%OS6"))
-  hit <- stream_cache[[file]]
-  if (!is.null(hit) && identical(hit$key, key)) return(hit$value)
-  v <- parse_stream(file)
-  assign(file, list(key = key, value = v), envir = stream_cache)
-  v
+  if (file.exists(file)) stream_reader(file) else parse_stream(file)
 }
 
 # The events of one turn: Claude's text, the tools it used, and the result.
@@ -667,17 +650,8 @@ walk_project <- function(path, skip = c(skip_dirs, "archive", ".treehouse"),
 }
 
 # The text of a file, read again only when its size or time changes
-text_cache <- new.env(parent = emptyenv())
-read_text_cached <- function(f) {
-  i <- file.info(f, extra_cols = FALSE)
-  if (is.na(i$size)) return("")
-  key <- paste(i$size, format(i$mtime, "%Y-%m-%d %H:%M:%OS6"))
-  hit <- text_cache[[f]]
-  if (!is.null(hit) && identical(hit$key, key)) return(hit$value)
-  v <- tryCatch(paste(read_lines_utf8(f), collapse = "\n"), error = function(e) "")
-  assign(f, list(key = key, value = v), envir = text_cache)
-  v
-}
+read_text_cached <- kitDesign::kit_file_cache(function(f)
+  tryCatch(paste(read_lines_utf8(f), collapse = "\n"), error = function(e) ""), default = "")
 
 # The last snapshot of each project, so the next turn reads only the files
 # that changed since
@@ -733,7 +707,7 @@ compare_snapshots <- function(before, after) {
     } else if (!identical(a$size, b$size) || !identical(a$mtime, b$mtime)) {
       if (!is.null(a$text) && !is.null(b$text)) {
         if (identical(a$text, b$text)) next
-        d <- line_diff(a$text, b$text)
+        d <- kitDesign::kit_line_diff(a$text, b$text)
         changed[[length(changed) + 1]] <- list(file = f, kind = "modified",
           add = sum(startsWith(d, "+")), del = sum(startsWith(d, "-")), diff = d)
       } else {
@@ -743,128 +717,6 @@ compare_snapshots <- function(before, after) {
     }
   }
   changed
-}
-
-# A unified-style diff of two sets of lines, with `context` lines around each
-# change. Lines start with "+", "-", " " or "@" (a gap).
-line_diff <- function(old, new, context = 2L) {
-  n <- length(old); m <- length(new)
-  pre <- 0L
-  while (pre < min(n, m) && identical(old[pre + 1L], new[pre + 1L])) pre <- pre + 1L
-  suf <- 0L
-  while (suf < min(n, m) - pre && identical(old[n - suf], new[m - suf])) suf <- suf + 1L
-  a <- old[seq_len(n - pre - suf) + pre]
-  b <- new[seq_len(m - pre - suf) + pre]
-  # paste0() on no lines would give one stray mark
-  tag <- function(m, x) if (length(x)) paste0(m, x) else character()
-  # the changed middle, by diffobj's compiled shortest edit script
-  ops <- if (!length(a) || !length(b)) c(tag("-", a), tag("+", b)) else {
-    e <- diffobj::ses_dat(a, b)
-    paste0(c(Match = " ", Insert = "+", Delete = "-")[as.character(e$op)], e$val)
-  }
-  all <- c(tag(" ", old[seq_len(pre)]), ops, tag(" ", old[seq_len(suf) + n - suf]))
-  ch <- which(!startsWith(all, " "))
-  if (!length(ch)) return(character())
-  keep <- rep(FALSE, length(all))
-  for (k in ch) keep[max(1L, k - context):min(length(all), k + context)] <- TRUE
-  # a gap between kept lines is marked once
-  k <- which(keep)
-  gap <- c(FALSE, diff(k) > 1L)
-  out <- character(length(k) + sum(gap))
-  pos <- seq_along(k) + cumsum(gap)
-  out[pos] <- all[k]
-  out[pos[gap] - 1L] <- "@ \u2026"
-  out
-}
-
-# ---- showing it --------------------------------------------------------------
-
-# Markdown from Claude, made safe: raw HTML is shown as text and only web and
-# mail links stay links.
-safe_markdown <- function(text) {
-  pm <- math_protect(text %||% "")
-  lines <- strsplit(pm$text, "\n", fixed = TRUE)[[1]]
-  fence <- FALSE
-  for (i in seq_along(lines)) {
-    if (grepl("^\\s*(```|~~~)", lines[i])) { fence <- !fence; next }
-    if (fence) next
-    # escape "<" outside inline code; inside code, markdown escapes it
-    m <- gregexpr("`+[^`]*`+", lines[i])
-    code <- regmatches(lines[i], m)[[1]]
-    rest <- gsub("<", "&lt;", regmatches(lines[i], m, invert = TRUE)[[1]], fixed = TRUE)
-    out <- rest[1]
-    for (k in seq_along(code)) out <- paste0(out, code[k], rest[k + 1])
-    lines[i] <- out
-  }
-  html <- commonmark::markdown_html(paste(lines, collapse = "\n"), extensions = TRUE)
-  html <- gsub('href="(?!https?://|mailto:|#)[^"]*"', 'href="#"', html, perl = TRUE, ignore.case = TRUE)
-  html <- gsub("<a href=", '<a target="_blank" rel="noopener noreferrer" href=', html, fixed = TRUE)
-  # a wide table scrolls sideways inside its own box, not the page
-  html <- gsub("<table>", '<div class="th-tscroll"><table>', html, fixed = TRUE)
-  html <- gsub("</table>", "</table></div>", html, fixed = TRUE)
-  htmltools::HTML(math_restore(html, pm$math))
-}
-
-# LaTeX in Markdown: $$...$$, \[...\], \(...\) and $...$ are taken out
-# before the Markdown is rendered (so _ and \ stay as written) and put back
-# as \( \) or \[ \] spans for MathJax. Code blocks and inline code are
-# left alone.
-math_protect <- function(text) {
-  math <- list()
-  put <- function(tex, display) {
-    math[[length(math) + 1]] <<- list(tex = tex, display = display)
-    paste0("THMATH", length(math), "X")
-  }
-  sub_all <- function(x, re, display) {
-    m <- gregexpr(re, x, perl = TRUE)
-    hits <- regmatches(x, m)[[1]]
-    if (!length(hits)) return(x)
-    parts <- regmatches(x, m, invert = TRUE)[[1]]
-    tex <- vapply(hits, function(h) sub(re, "\\1", h, perl = TRUE), "", USE.NAMES = FALSE)
-    out <- parts[1]
-    for (k in seq_along(hits)) out <- paste0(out, put(tex[k], display), parts[k + 1])
-    out
-  }
-  one <- function(x) {
-    # inline code first, so math inside it is left alone
-    codes <- character()
-    m <- gregexpr("`+[^`]*`+", x)
-    cs <- regmatches(x, m)[[1]]
-    if (length(cs)) {
-      parts <- regmatches(x, m, invert = TRUE)[[1]]
-      x <- parts[1]
-      for (k in seq_along(cs)) { codes[k] <- cs[k]; x <- paste0(x, "THCODE", k, "X", parts[k + 1]) }
-    }
-    x <- sub_all(x, "(?s)\\$\\$(.+?)\\$\\$", TRUE)
-    x <- sub_all(x, "(?s)\\\\\\[(.+?)\\\\\\]", TRUE)
-    x <- sub_all(x, "(?s)\\\\\\((.+?)\\\\\\)", FALSE)
-    x <- sub_all(x, "(?<![\\\\$\\w])\\$(?=[^\\s$])([^$\\n]*?[^\\s$\\\\])\\$(?![\\w$])", FALSE)
-    for (k in rev(seq_along(codes))) x <- sub(paste0("THCODE", k, "X"), codes[k], x, fixed = TRUE)
-    x
-  }
-  lines <- strsplit(text, "\n", fixed = TRUE)[[1]]
-  if (!length(lines)) return(list(text = text, math = math))
-  fence <- grepl("^\\s*(```|~~~)", lines)
-  inside <- (cumsum(fence) %% 2 == 1) | fence
-  # runs of lines outside code fences are worked on together ($$ may span lines)
-  run <- cumsum(c(TRUE, diff(inside) != 0))
-  out <- vapply(split(seq_along(lines), run), function(ix) {
-    chunk <- paste(lines[ix], collapse = "\n")
-    if (inside[ix[1]]) chunk else one(chunk)
-  }, "")
-  list(text = paste(out, collapse = "\n"), math = math)
-}
-
-math_restore <- function(html, math) {
-  for (k in rev(seq_along(math))) {
-    m <- math[[k]]
-    tex <- htmltools::htmlEscape(trimws(m$tex))
-    rep <- if (m$display) paste0('<span class="th-math th-math-d">\\[', tex, '\\]</span>')
-           else paste0('<span class="th-math">\\(', tex, '\\)</span>')
-    html <- gsub(paste0("THMATH", k, "X"), rep, html, fixed = TRUE)
-  }
-  # a display formula alone in its paragraph does not need the paragraph
-  gsub('<p>(<span class="th-math th-math-d">.*?</span>)</p>', "\\1", html, perl = TRUE)
 }
 
 fmt_usd <- function(x) if (is.null(x) || is.na(x)) "" else sprintf("US$%.2f", x)
@@ -880,30 +732,27 @@ turn_ui <- function(path, dir, turn, latest = TRUE) {
   # the tools Claude used, grouped between its messages
   body <- list(); tools <- character()
   flush <- function() {
-    if (length(tools)) body[[length(body) + 1]] <<- htmltools::div(class = "th-chat-tools",
-      lapply(tools, function(t) htmltools::div(t)))
+    if (length(tools)) body[[length(body) + 1]] <<- kitDesign::kit_chat_tools(tools)
     tools <<- character()
   }
   for (e in ev$events) {
     if (e$kind == "tool") tools <- c(tools, tool_summary(e$name, e$input, path))
-    else if (e$kind == "compact") { flush(); body[[length(body) + 1]] <- htmltools::div(class = "th-chat-compact",
+    else if (e$kind == "compact") { flush(); body[[length(body) + 1]] <- kitDesign::kit_chat_note(
       "\u5c0d\u8a71\u5feb\u6eff\u4e86\uff0c\u5df2\u81ea\u52d5\u58d3\u7e2e\uff1a\u524d\u9762\u7684\u5167\u5bb9\u63db\u6210\u6458\u8981\uff0c\u5c0d\u8a71\u7e7c\u7e8c\u3002") }
-    else { flush(); body[[length(body) + 1]] <- htmltools::div(class = "th-chat-claude", safe_markdown(strip_summary(strip_job_lines(e$text)))) }
+    else { flush(); body[[length(body) + 1]] <- kitDesign::kit_chat_reply(strip_summary(strip_job_lines(e$text))) }
   }
   flush()
   # the files whose text before this turn was kept, and so can be put back
   kept <- if (file.exists(f$restore)) tryCatch(names(readRDS(f$restore)), error = function(e) NULL)
   foot <- turn_footer(meta, turn, latest, kept = kept)
-  htmltools::div(class = paste("th-turn", if (running) "th-turn-running"),
-    if (isTRUE(meta$new_long)) htmltools::div(class = "th-chat-compact",
+  kitDesign::kit_chat_turn(running = running,
+    if (isTRUE(meta$new_long)) kitDesign::kit_chat_note(
       "\u4e0a\u4e00\u6bb5\u5c0d\u8a71\u592a\u9577\u4e86\uff0c\u9019\u53e5\u958b\u4e86\u65b0\u5c0d\u8a71\uff1aClaude \u5f9e status.yaml\u3001plan.md \u548c\u7d00\u9304\u63a5\u7e8c\uff0c\u53e6\u5916\u5e36\u8457\u4e0a\u4e00\u8f2a\u7684\u7d50\u679c\u3002"),
-    if (isTRUE(meta$new_phase)) htmltools::div(class = "th-chat-compact",
+    if (isTRUE(meta$new_phase)) kitDesign::kit_chat_note(
       "\u9032\u5165\u65b0\u7684\u4e00\u671f\uff0c\u9019\u53e5\u958b\u4e86\u65b0\u5c0d\u8a71\uff1aClaude \u5f9e plan.md\u3001log.md\u3001tests.md \u63a5\u7e8c\uff0c\u4e0d\u8b80\u4e4b\u524d\u7684\u5c0d\u8a71\u3002"),
-    htmltools::div(class = "th-chat-user",
-      htmltools::span(class = "th-chat-when", meta$started %||% ""),
-      htmltools::div(meta$prompt %||% "")),
+    kitDesign::kit_chat_user(meta$prompt %||% "", when = meta$started),
     body,
-    if (running) htmltools::div(class = "th-chat-wait", "Claude \u6b63\u5728\u505a\u2026"),
+    if (running) kitDesign::kit_chat_wait("Claude \u6b63\u5728\u505a\u2026"),
     foot,
     # what came out and what to decide, last, next to the chat box
     if (!running) summary_ui(meta$summary %||% turn_summary(meta$result_text), latest))
@@ -917,8 +766,7 @@ needs_login <- function(text) {
 }
 
 login_hint_ui <- function() {
-  htmltools::div(class = "th-chat-denied",
-    htmltools::strong("Claude Code \u9084\u6c92\u767b\u5165\uff0c\u6216\u767b\u5165\u904e\u671f\u4e86"),
+  kitDesign::kit_chat_alert("Claude Code \u9084\u6c92\u767b\u5165\uff0c\u6216\u767b\u5165\u904e\u671f\u4e86",
     htmltools::p("treehouse \u7528\u7684\u662f\u9019\u53f0\u96fb\u8166\u4e0a\u7684 Claude Code\u3002\u6309\u4e0b\u9762\u7684\u6309\u9215\u6253\u958b\u7d42\u7aef\u6a5f\uff0c\u8f38\u5165 /login \u7167\u756b\u9762\u767b\u5165\uff0c\u767b\u5165\u5f8c\u56de\u4f86\u91cd\u9001\u9019\u4e00\u53e5\u3002"),
     htmltools::tags$button(type = "button", class = "btn btn-sm btn-outline-warning",
       onclick = "Shiny.setInputValue('chat_terminal', Math.random(), {priority: 'event'})",
@@ -939,12 +787,11 @@ turn_footer <- function(meta, turn, latest = TRUE, kept = NULL) {
   prog <- meta$progress
   den <- meta$denials %||% list()
   htmltools::div(class = "th-chat-foot",
-    htmltools::div(class = paste("th-chat-status", paste0("th-st-", st)), line),
+    kitDesign::kit_chat_status(line, state = gsub("[^a-z]", "", st)),
     if (isTRUE(meta$login)) login_hint_ui(),
     if (!is.null(meta$error) && nzchar(meta$error))
       htmltools::tags$pre(class = "th-raw", meta$error),
-    if (length(den)) htmltools::div(class = "th-chat-denied",
-      htmltools::strong("\u88ab\u64cb\u4e0b\u7684\u52d5\u4f5c"),
+    if (length(den)) kitDesign::kit_chat_alert("\u88ab\u64cb\u4e0b\u7684\u52d5\u4f5c",
       lapply(seq_along(den), function(i) htmltools::div(
         htmltools::code(den[[i]]$what),
         if (latest && never_allowed(den[[i]]$rule)) htmltools::span(class = "text-muted small",
@@ -973,22 +820,14 @@ turn_footer <- function(meta, turn, latest = TRUE, kept = NULL) {
 
 file_diff_ui <- function(x, turn = NULL) {
   kind <- switch(x$kind, added = "\u65b0\u6a94", removed = "\u522a\u6389", "\u4fee\u6539")
-  n <- if (is.na(x$add %||% NA)) "" else sprintf(" +%s \u2212%s", x$add, x$del)
-  d <- unlist(x$diff)
   # a text file this turn changed or removed can be put back as it was
   can <- !is.null(turn) && !identical(x$kind, "added")
-  htmltools::tags$details(class = "th-diff",
-    htmltools::tags$summary(htmltools::code(x$file), " ", kind, n,
-      if (can) htmltools::tags$button(type = "button", class = "btn btn-sm btn-outline-secondary th-restore",
-        onclick = sprintf("event.preventDefault(); Shiny.setInputValue('chat_restore', {turn: %s, file: %s, n: Math.random()}, {priority: 'event'})",
-                          js_quote(turn), js_quote(x$file)),
-        "\u9084\u539f\u6210\u9019\u8f2a\u4e4b\u524d")),
-    # built as one string: whitespace between tags would show inside <pre>
-    if (length(d)) htmltools::tags$pre(class = "th-raw th-diff-body", htmltools::HTML(paste0(
-      '<span class="', vapply(substr(d, 1, 1), function(k) switch(k,
-        "+" = "th-add", "-" = "th-del", "@" = "th-gap", "th-ctx"), ""), '">',
-      htmltools::htmlEscape(d), "</span>", collapse = "\n")))
-    else htmltools::p(class = "kit-hint", "\u4e0d\u662f\u6587\u5b57\u6a94\uff0c\u6216\u592a\u5927\uff0c\u4e0d\u986f\u793a\u5167\u5bb9\u3002"))
+  kitDesign::kit_diff_ui(unlist(x$diff), title = x$file, label = kind,
+    action = if (can) htmltools::tags$button(type = "button", class = "btn btn-sm btn-outline-secondary th-restore",
+      onclick = sprintf("event.preventDefault(); Shiny.setInputValue('chat_restore', {turn: %s, file: %s, n: Math.random()}, {priority: 'event'})",
+                        js_quote(turn), js_quote(x$file)),
+      "\u9084\u539f\u6210\u9019\u8f2a\u4e4b\u524d"),
+    empty = "\u4e0d\u662f\u6587\u5b57\u6a94\uff0c\u6216\u592a\u5927\uff0c\u4e0d\u986f\u793a\u5167\u5bb9\u3002")
 }
 
 # Is this browser connection from this computer, to this computer? Stops other

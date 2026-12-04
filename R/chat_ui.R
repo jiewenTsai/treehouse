@@ -1,95 +1,42 @@
 # The chat tab's page and server part. The work is in chat.R.
 
-# The chat is a side panel, open on every page, so Claude can work while
-# the tree, the log and the paper stay in view. A round button opens it;
-# the panel remembers in this browser whether it was open and how wide.
+# The chat is kitDesign's side panel, open on every page, so Claude can
+# work while the tree, the log and the paper stay in view. A round button
+# opens it; the browser remembers whether it was open and how wide.
 chat_ui <- function() {
   htmltools::tagList(
     htmltools::tags$script(htmltools::HTML(chat_js)),
-    htmltools::tags$button(type = "button", id = "chat_fab", class = "th-chat-fab",
-      onclick = "thChatToggle(true)", `aria-controls` = "th-chat-panel",
-      "\U0001f4ac \u548c Claude \u5c0d\u8a71", shiny::uiOutput("chat_fab_state", inline = TRUE)),
-    htmltools::div(id = "th-chat-panel", class = "th-chat-panel", role = "complementary",
-      `aria-label` = "\u548c Claude \u5c0d\u8a71",
-      htmltools::div(class = "th-chat-top",
-        htmltools::strong("\u548c Claude \u5c0d\u8a71"),
-        shiny::uiOutput("chat_project", inline = TRUE, class = "th-chat-proj"),
-        htmltools::tags$button(type = "button", class = "btn btn-sm th-chat-iconbtn",
-          onclick = "thChatWide()", title = "\u52a0\u5bec\u6216\u7e2e\u7a84", "\u2194"),
-        htmltools::tags$button(type = "button", class = "btn btn-sm th-chat-iconbtn",
-          onclick = "thChatToggle(false)", title = "\u6536\u8d77\u4f86", `aria-label` = "\u6536\u8d77\u4f86", "\u2715")),
-      # the class sits on a wrapper: Shiny gives an output display: contents,
-      # which drops its padding and border
-      htmltools::div(class = "th-chat-meta", shiny::uiOutput("chat_meta")),
-      htmltools::div(id = "th-chat-scroll", class = "th-chat-scroll",
-        shiny::uiOutput("chat_head"),
-        shiny::uiOutput("chat_history"),
-        shiny::uiOutput("chat_live"),
-        shiny::uiOutput("chat_jobs")),
-      htmltools::div(class = "th-chat-input",
-        shiny::uiOutput("chat_remote"),
-        htmltools::tags$textarea(id = "chat_text", rows = "3", class = "form-control",
-          placeholder = "\u8ddf Claude \u8aaa\u2026\uff0c\u4e5f\u53ef\u4ee5\u7528 /mentor \u9019\u6a23\u53eb skill\uff08Ctrl \u6216 \u2318 + Enter \u9001\u51fa\uff09"),
-        htmltools::div(class = "th-chat-buttons mt-2",
-          htmltools::tags$button(type = "button", id = "chat_send_btn",
-                                 class = "btn btn-sm btn-primary", "\u9001\u51fa"),
+    kitDesign::kit_chat_panel("chat",
+      shiny::uiOutput("chat_head"),
+      shiny::uiOutput("chat_history"),
+      shiny::uiOutput("chat_live"),
+      shiny::uiOutput("chat_jobs"),
+      title = "\u548c Claude \u5c0d\u8a71",
+      sub = shiny::uiOutput("chat_project", inline = TRUE),
+      meta = shiny::uiOutput("chat_meta"),
+      fab_state = shiny::uiOutput("chat_fab_state", inline = TRUE),
+      input = htmltools::tagList(
+        htmltools::div(class = "th-chat-remote", shiny::uiOutput("chat_remote")),
+        kitDesign::kit_chat_input("chat",
           kitDesign::kit_button("chat_stop", "\u505c\u6b62"),
           kitDesign::kit_button("chat_new", "\u958b\u65b0\u5c0d\u8a71"),
           kitDesign::kit_button("chat_terminal", "\u5728\u7d42\u7aef\u6a5f\u63a5\u8457\u505a"),
           kitDesign::kit_button("chat_remote_start", "\U0001f310 \u958b\u653e\u9060\u7aef\u64cd\u4f5c"),
-          shiny::uiOutput("chat_cost", inline = TRUE)))))
+          shiny::uiOutput("chat_cost", inline = TRUE),
+          placeholder = "\u8ddf Claude \u8aaa\u2026\uff0c\u4e5f\u53ef\u4ee5\u7528 /mentor \u9019\u6a23\u53eb skill\uff08Ctrl \u6216 \u2318 + Enter \u9001\u51fa\uff09"))))
 }
 
-# The message goes to the server with the click, so a value still being typed
-# is never lost.
+# Buttons elsewhere on the page open or close the panel through its own
+# buttons, so kit.js keeps the state, the stored choice and input$chat_open.
 chat_js <- "
-(function(){
-  function store(k, v){ try { localStorage.setItem(k, v); } catch (e) {} }
-  function load(k){ try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function relayout(){ setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 60); }
-  window.thChatToggle = function(open){
-    var b = document.body;
-    if (open === undefined) open = !b.classList.contains('th-chat-open');
-    b.classList.toggle('th-chat-open', !!open);
-    store('thChatOpen', open ? '1' : '0');
-    if (window.Shiny && Shiny.setInputValue) Shiny.setInputValue('chat_open', !!open);
-    if (open) setTimeout(function(){ var t = document.getElementById('chat_text'); if (t) t.focus(); toEnd(); }, 120);
-    else { var f = document.getElementById('chat_fab'); if (f) f.focus(); }
-    relayout();
-  };
-  window.thChatWide = function(){
-    var w = !document.body.classList.contains('th-chat-wide');
-    document.body.classList.toggle('th-chat-wide', w);
-    store('thChatWide', w ? '1' : '0');
-    relayout();
-  };
-  function toEnd(){ var s = document.getElementById('th-chat-scroll'); if (s) s.scrollTop = s.scrollHeight; }
-  $(document).on('shiny:connected', function(){
-    document.body.classList.toggle('th-chat-wide', load('thChatWide') === '1');
-    thChatToggle(load('thChatOpen') === '1');
-  });
-  Shiny.addCustomMessageHandler('chat_open', function(x){ thChatToggle(!!x); });
-  function send(){
-    var t = document.getElementById('chat_text');
-    if (!t || !t.value.trim()) return;
-    Shiny.setInputValue('chat_submit', {text: t.value, n: Math.random()}, {priority: 'event'});
-  }
-  $(document).on('click', '#chat_send_btn', send);
-  $(document).on('keydown', '#chat_text', function(e){
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); send(); }
-  });
-  Shiny.addCustomMessageHandler('chat_clear', function(x){
-    var t = document.getElementById('chat_text'); if (t) t.value = '';
-  });
-  // keep the newest part in view while Claude writes, unless the user scrolled up
-  var nearEnd = true;
-  $(document).on('shiny:value', function(e){
-    if (e.name !== 'chat_live' && e.name !== 'chat_history') return;
-    var s = document.getElementById('th-chat-scroll'); if (!s) return;
-    nearEnd = s.scrollTop + s.clientHeight > s.scrollHeight - 300;
-    if (nearEnd) setTimeout(toEnd, 50);
-  });
-})();
+window.thChatToggle = function(open){
+  var p = document.getElementById('chat_panel'); if (!p) return;
+  var now = p.classList.contains('kit-chat-is-open');
+  if (open === undefined) open = !now;
+  if (!!open === now) return;
+  var b = open ? document.getElementById('chat_fab') : p.querySelector('[data-kit-chat-close]');
+  if (b) b.click();
+};
 "
 
 chat_server <- function(input, output, session, cur) {
@@ -110,14 +57,14 @@ chat_server <- function(input, output, session, cur) {
     p <- cur()
     dir <- chat_dir(p$path)
     running <- chat_check(p$path)
-    shiny::invalidateLater(tick_ms(input, if (running) 1000 else 5000))
+    shiny::invalidateLater(kitDesign::kit_tick_ms(if (running) 1000 else 5000))
     turns <- chat_turns(dir)
     list(path = p$path, dir = dir, running = running, turns = turns,
          chat = chat_state(dir), jobs = job_list(dir))
   })
   # what depends on it is drawn again only when something changed: a
   # redraw makes the page send the state of every output back
-  state_kept <- keep_if_changed(state_now)
+  state_kept <- kitDesign::kit_keep_if_changed(state_now)
   state <- shiny::reactive({ s <- state_kept(); shiny::req(s); s })
   shiny::observe({
     s <- state()
@@ -173,7 +120,7 @@ chat_server <- function(input, output, session, cur) {
   output$chat_fab_state <- shiny::renderUI({
     p <- cur()
     run <- chat_running(chat_dir(p$path))
-    shiny::invalidateLater(tick_ms(input, if (run) 1500 else 4000))
+    shiny::invalidateLater(kitDesign::kit_tick_ms(if (run) 1500 else 4000))
     if (shiny::isolate(was_running()) && !run && !isTRUE(shiny::isolate(input$chat_open))) answered(TRUE)
     was_running(run)
     if (run) htmltools::span(class = "th-fab-busy", " \u00b7 \u505a\u4e2d\u2026")
@@ -209,12 +156,8 @@ chat_server <- function(input, output, session, cur) {
         if (!is.null(st$session_id) && (!identical(c$effort, st$effort %||% c$effort) ||
             (nzchar(c$model) && !grepl(c$model, st$model %||% c$model, fixed = TRUE))))
           htmltools::span(class = "kit-hint", "\uff08\u8a2d\u5b9a\u6539\u904e\uff0c\u4e0b\u4e00\u53e5\u751f\u6548\uff09")),
-      if (is.na(pct)) htmltools::div(class = "th-ctx", "\u5167\u5bb9\uff1a\u9001\u51fa\u7b2c\u4e00\u53e5\u5f8c\u624d\u77e5\u9053\u7528\u4e86\u591a\u5c11")
-      else htmltools::div(class = "th-ctx",
-        htmltools::span(sprintf("\u5167\u5bb9 %sk / %sk", round(used / 1000), round(win / 1000))),
-        htmltools::div(class = paste("th-ctx-bar", if (pct >= 80) "th-ctx-high" else if (pct >= 50) "th-ctx-mid"),
-          htmltools::span(style = sprintf("width:%d%%", pct))),
-        htmltools::span(sprintf("%d%%", pct))),
+      if (is.na(pct)) kitDesign::kit_meter("\u5167\u5bb9", NA, note = "\u9001\u51fa\u7b2c\u4e00\u53e5\u5f8c\u624d\u77e5\u9053\u7528\u4e86\u591a\u5c11")
+      else kitDesign::kit_meter(sprintf("\u5167\u5bb9 %sk / %sk", round(used / 1000), round(win / 1000)), pct),
       usage_line(read_usage()))
   })
 
@@ -253,7 +196,7 @@ chat_server <- function(input, output, session, cur) {
     res <- tryCatch(chat_send(p$path, text, extra = extra, cfg = cfg(), step = step),
                     error = function(e) structure(conditionMessage(e), class = "th_err"))
     if (inherits(res, "th_err")) return(notify(unclass(res), "error"))
-    session$sendCustomMessage("chat_clear", TRUE)
+    kitDesign::kit_chat_clear("chat")
     bump(bump() + 1)
   }
 
@@ -420,7 +363,7 @@ chat_server <- function(input, output, session, cur) {
   # Remote Control: the chat opens remotely and this panel locks
   remote_bump <- shiny::reactiveVal(0)
   remote_now <- shiny::reactive({
-    remote_bump(); shiny::invalidateLater(tick_ms(input, 5000))
+    remote_bump(); shiny::invalidateLater(kitDesign::kit_tick_ms(5000))
     p <- cur(); shiny::req(!identical(p$state, "missing"))
     dir <- chat_dir(p$path)
     if (!remote_active(dir)) return("")
@@ -429,7 +372,7 @@ chat_server <- function(input, output, session, cur) {
     tryCatch(remote_alive(dir, cfg()), error = function(e) NA)
     as.character(remote_ui(remote_get(dir), url))
   })
-  remote_kept <- keep_if_changed(remote_now)
+  remote_kept <- kitDesign::kit_keep_if_changed(remote_now)
   output$chat_remote <- shiny::renderUI({
     x <- remote_kept(); if (length(x) && nzchar(x)) htmltools::HTML(x)
   })
@@ -475,8 +418,8 @@ recent_turn <- function(dir) {
 # Claude Code. It belongs to the account, so it shows for every project.
 usage_line <- function(u, now = Sys.time()) {
   w <- u$windows
-  if (!length(w)) return(htmltools::div(class = "th-ctx",
-    "\u672c\u9031\u7528\u91cf\uff1a\u9001\u51fa\u4e00\u53e5\u5f8c\u624d\u77e5\u9053"))
+  if (!length(w)) return(kitDesign::kit_meter("\u672c\u9031\u7528\u91cf", NA,
+    note = "\u9001\u51fa\u4e00\u53e5\u5f8c\u624d\u77e5\u9053"))
   lab <- c(seven_day = "\u672c\u9031", seven_day_opus = "\u672c\u9031 Opus",
            seven_day_sonnet = "\u672c\u9031 Sonnet", five_hour = "5 \u5c0f\u6642")
   keys <- intersect(names(lab), names(w))
@@ -487,16 +430,10 @@ usage_line <- function(u, now = Sys.time()) {
                                       if (k == "five_hour") "%H:%M" else "%m/%d %H:%M") else ""
     # the window has reset since: the old share no longer holds
     if (is.finite(rs) && rs <= as.numeric(now))
-      return(htmltools::div(class = "th-ctx",
-        htmltools::span(paste0(lab[[k]], "\u7528\u91cf")),
-        htmltools::span(class = "kit-hint", paste0("\u5df2\u5728 ", when,
-          " \u91cd\u7f6e\uff0c\u9001\u51fa\u4e0b\u4e00\u53e5\u5f8c\u66f4\u65b0"))))
-    htmltools::div(class = "th-ctx",
-      htmltools::span(paste0(lab[[k]], "\u7528\u91cf")),
-      htmltools::div(class = paste("th-ctx-bar", if (pct >= 80) "th-ctx-high" else if (pct >= 50) "th-ctx-mid"),
-        htmltools::span(style = sprintf("width:%d%%", pct))),
-      htmltools::span(sprintf("%d%%", pct)),
-      if (nzchar(when)) htmltools::span(class = "kit-hint", paste0(when, " \u91cd\u7f6e")))
+      return(kitDesign::kit_meter(paste0(lab[[k]], "\u7528\u91cf"), NA,
+        note = paste0("\u5df2\u5728 ", when, " \u91cd\u7f6e\uff0c\u9001\u51fa\u4e0b\u4e00\u53e5\u5f8c\u66f4\u65b0")))
+    kitDesign::kit_meter(paste0(lab[[k]], "\u7528\u91cf"), pct,
+      note = if (nzchar(when)) paste0(when, " \u91cd\u7f6e"))
   }),
   htmltools::div(class = "kit-hint", paste0("\u7528\u91cf\u662f ", substr(u$seen %||% "", 6, 16),
     " \u90a3\u4e00\u53e5\u7684\u6578\u5b57\uff08\u4efb\u4e00\u5c08\u6848\uff09\uff0c\u53ea\u6709\u9001\u51fa\u4e00\u53e5\u624d\u6703\u66f4\u65b0\uff1b",
@@ -510,15 +447,4 @@ mentor_note_ui <- function(found) {
     htmltools::code("treehouse::treehouse_install_mentor()"), " \u5b89\u88dd\u3002"))
   htmltools::div(htmltools::tags$b("mentor\uff1a"), htmltools::code(found[["path"]]),
     if (found[["kind"]] == "plugin") "\uff08\u5916\u639b\uff09" else "\uff08skill \u8cc7\u6599\u593e\uff09")
-}
-
-# A reactive value that follows r() but changes only when r()'s value
-# does, so outputs that read it are not drawn again for nothing.
-keep_if_changed <- function(r) {
-  v <- shiny::reactiveVal(NULL)
-  shiny::observe({
-    x <- r()
-    if (!identical(x, shiny::isolate(v()))) v(x)
-  })
-  v
 }

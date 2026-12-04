@@ -113,7 +113,7 @@ math_head <- function() {
 math_js <- "
 // the speech and braille parts are not shipped with mathjaxr; keep them off
 window.MathJax = { tex: { inlineMath: [['\\\\(', '\\\\)']], displayMath: [['\\\\[', '\\\\]']], tags: 'ams' },
-  options: { processHtmlClass: 'th-math', ignoreHtmlClass: 'tex2jax_ignore|th-chat-user|th-raw',
+  options: { processHtmlClass: 'th-math|kit-math', ignoreHtmlClass: 'tex2jax_ignore|th-chat-user|kit-chat-user|th-raw|kit-diff-body',
     enableSpeech: false, enableBraille: false, enableEnrichment: false, enableExplorer: false,
     a11y: { speech: false, braille: false },
     menuOptions: { settings: { enrich: false, speech: false, braille: false, collapsible: false } } },
@@ -145,13 +145,10 @@ app_ui <- function(request) {
     htmltools::tags$style(htmltools::HTML(app_css)),
     htmltools::tags$style(htmltools::HTML(theme_css())),
     htmltools::tags$script(htmltools::HTML(reconnect_js)),
-    htmltools::tags$script(htmltools::HTML(visible_js)),
     htmltools::tags$script(htmltools::HTML(folder_js)),
     htmltools::tags$script(htmltools::HTML(flow_js)),
     math_head(),
     htmltools::tags$style(htmltools::HTML(flow_css)),
-    htmltools::tags$script(htmltools::HTML(summary_js)),
-    htmltools::tags$style(htmltools::HTML(summary_css)),
     htmltools::tags$style(htmltools::HTML(tree_list_css)),
     htmltools::tags$style(htmltools::HTML(manuscript_css)),
     htmltools::tags$style(htmltools::HTML(notes_css)),
@@ -185,6 +182,7 @@ app_ui <- function(request) {
       shiny::tabPanel(project_tabs[["p1"]], value = "p1",
         shiny::uiOutput("flow_p1"),
         htmltools::h4("\u5047\u8a2d\u6a39"),
+        shiny::uiOutput("outline_note_p1"),
         shiny::uiOutput("legend"),
         shiny::uiOutput("tree_list"),
         kitDesign::kit_details_row(kitDesign::kit_detail(
@@ -195,6 +193,7 @@ app_ui <- function(request) {
       shiny::tabPanel(project_tabs[["p2"]], value = "p2",
         shiny::uiOutput("flow_p2"),
         htmltools::h4("\u7a3f\u5b50"),
+        shiny::uiOutput("outline_note_p2"),
         htmltools::p(class = "kit-hint", "\u5beb\u7a3f\u6642\u8981\u5c0d\u7684\u5716\u548c\u6578\u5b57\uff0c\u5728",
           htmltools::tags$a(href = "#", onclick = "thGoTo('p1', 'th-report'); return false;",
                             "\u7b2c 1 \u671f\u7684\u5831\u544a\u8207\u5716"), "\u3002"),
@@ -279,21 +278,9 @@ manage_ui <- function(nm) {
 # When the connection drops and Shiny cannot resume the old session (the
 # server restarted, say after a reboot), wait until the server answers again
 # and reload the page; the address keeps the project and tab.
-# Whether this tab is in front. A tab in the background checks every 30
-# seconds instead of every few; coming back refreshes it at once. Claude's
-# runs, jobs and notices do not depend on this.
-visible_js <- "
-(function(){
-  function send(){ if (window.Shiny && Shiny.setInputValue) Shiny.setInputValue('th_visible', !document.hidden); }
-  document.addEventListener('visibilitychange', send);
-  $(document).on('shiny:connected', send);
-})();
-"
-hidden_ms <- 30000
-
-# how long to wait before a timer looks again: ms while the tab is in front
-tick_ms <- function(input, ms) if (isFALSE(input$th_visible)) max(ms, hidden_ms) else ms
-
+# Whether a tab is in front: kitDesign's kit.js sends input$kit_visible. A
+# tab in the background checks every 30 seconds instead of every few
+# (kit_tick_ms); Claude's runs, jobs and notices do not depend on this.
 # whether any open tab is in front
 any_visible <- function() {
   v <- as.list(th_state$visible)
@@ -333,7 +320,7 @@ app_server <- function(poll_ms) {
     viewing$name <- NULL
     viewing$project <- NULL
     shiny::observe({
-      v <- input$th_visible
+      v <- input$kit_visible
       if (!is.null(v)) assign(session$token, isTRUE(v), envir = th_state$visible)
     })
     session$onSessionEnded(function() {
@@ -357,7 +344,7 @@ app_server <- function(poll_ms) {
       # the chat used to be a tab; an old address opens the side panel
       if (identical(q$t, "chat")) {
         shiny::updateTabsetPanel(session, "tabs", selected = "start")
-        session$sendCustomMessage("chat_open", TRUE)
+        kitDesign::kit_chat_open("chat", TRUE)
       }
       if (!is.null(q$p)) start_proj(q$p)
     }) |> shiny::bindEvent(TRUE, once = TRUE)
@@ -602,7 +589,7 @@ app_server <- function(poll_ms) {
     # are drawn again only when that changes
     step_state <- shiny::reactiveVal(NULL)
     shiny::observe({
-      shiny::invalidateLater(tick_ms(input, 2000))
+      shiny::invalidateLater(kitDesign::kit_tick_ms(2000))
       p <- cur(); shiny::req(p$state %in% c("ok", "not started"))
       if (identical(p$state, "ok")) chat_check(p$path)
       step_state(tryCatch(list(runs = step_runs(p),
@@ -708,7 +695,18 @@ app_server <- function(poll_ms) {
         htmltools::span(htmltools::strong("\u7c97\u6846"), "\uff1a\u95dc\u9375\u8449\u5b50\uff08KILL\uff0c\u5931\u6557\u5c31\u505c\uff09"))
     })
 
-    output$tree_list <- shiny::renderUI(tree_list_ui(ok_cur()))
+    # the draft's headings against the tree: read when files change
+    outline_now <- shiny::reactive({
+      p <- ok_cur()
+      tryCatch(outline_check(p), error = function(e) NULL)
+    })
+    outline_out <- function() shiny::renderUI({
+      p <- ok_cur()
+      outline_ui(outline_now(), busy = isTRUE(p$busy))
+    })
+    output$outline_note_p1 <- outline_out()
+    output$outline_note_p2 <- outline_out()
+    output$tree_list <- shiny::renderUI(tree_list_ui(ok_cur(), outline_now()))
     output$tree_svg <- shiny::renderUI(tree_svg(ok_cur()))
 
     # files kept where treehouse does not look; checked when the project's
@@ -783,7 +781,7 @@ app_server <- function(poll_ms) {
           htmltools::div(class = "th-ptable",
             object_title(if (nzchar(t$label)) t$label else t$file, cap),
             pick_ui(t$label, "table"),
-            safe_markdown(t$md),
+            kitDesign::kit_safe_markdown(t$md),
             object_note(note, missing = TRUE))
         }),
         lapply(kind_cards("table"), function(c) object_block(p$path, c, pick_ui(c$label))),
@@ -808,7 +806,7 @@ app_server <- function(poll_ms) {
         kitDesign::kit_details_row(
           lapply(seq_along(mdf), function(i) kitDesign::kit_detail(
             paste0("report/", if (nzchar(rel)) paste0(rel, "/"), basename(mdf[i])),
-            htmltools::div(class = "th-md", safe_markdown(paste(read_lines_utf8(mdf[i]), collapse = "\n"))),
+            htmltools::div(class = "th-md", kitDesign::kit_safe_markdown(paste(read_lines_utf8(mdf[i]), collapse = "\n"))),
             open = i == 1)),
           lapply(rtab, function(f) kitDesign::kit_detail(paste0("report/", f),
             htmltools::div(class = "th-csv", csv_table(file.path(p$path, "report", f))))),
@@ -842,7 +840,7 @@ app_server <- function(poll_ms) {
           kitDesign::kit_detail(paste0(reps[[i]], "\uff08", basename(paths[i]), "\uff09"),
             # files written by Claude are shown as text: raw HTML is escaped
             # outside code (inside code, markdown escapes it itself)
-            htmltools::div(class = "th-md", safe_markdown(paste(read_lines_utf8(paths[i]), collapse = "\n"))),
+            htmltools::div(class = "th-md", kitDesign::kit_safe_markdown(paste(read_lines_utf8(paths[i]), collapse = "\n"))),
             # a failed gate opens its report
             open = names(reps)[i] == "gates" &&
               any(vapply(p$plan$gates$state, gate_kind, "") == "fail")))),
@@ -850,7 +848,7 @@ app_server <- function(poll_ms) {
         bare_math_ui(tryCatch(paper_bare_math(p$path), error = function(e) NULL), busy = isTRUE(p$busy)),
         if (is.na(md))
           htmltools::p(class = "kit-hint", "\u9084\u6c92\u6709 paper/main.qmd\uff1a\u7b2c 2 \u671f\u5beb\u6bb5\u843d\u6642\u624d\u6703\u6709\u3002")
-        else htmltools::div(class = "th-manuscript", safe_markdown(bare_to_tex(md))),
+        else htmltools::div(class = "th-manuscript", kitDesign::kit_safe_markdown(bare_to_tex(md))),
         kitDesign::kit_details_row(kitDesign::kit_detail(
           sprintf("paper/ \u88e1\u7684\u6a94\u6848\uff08%d \u500b\uff09", length(files)),
           if (!length(files)) htmltools::p("\u7a7a\u7684\u3002") else
@@ -904,7 +902,7 @@ app_server <- function(poll_ms) {
       p <- ok_cur()
       md <- start_summary(p)
       if (!nzchar(md)) return(NULL)
-      htmltools::div(class = "th-md th-start", safe_markdown(md))
+      htmltools::div(class = "th-md th-start", kitDesign::kit_safe_markdown(md))
     })
 
     output$tests_raw <- shiny::renderUI({
@@ -1067,7 +1065,7 @@ equation_block <- function(eq, place = NULL) {
   htmltools::div(class = "th-obj",
     htmltools::h5(lab, htmltools::span(class = "th-obj-leaf", paste0("paper/", eq$file))),
     place,
-    htmltools::div(class = "th-obj-math", safe_markdown(paste0("$$", eq$tex, "$$"))),
+    htmltools::div(class = "th-obj-math", kitDesign::kit_safe_markdown(paste0("$$", eq$tex, "$$"))),
     htmltools::p(class = "kit-hint th-obj-miss",
       "\u7f3a\u7b26\u865f\u8aaa\u660e\uff1a\u5beb\u4e00\u5f35\u5361\u7247 ",
       htmltools::code(paste0("report/objects/", if (nzchar(eq$label)) eq$label else "eq-<\u540d\u7a31>", ".md")),
@@ -1108,7 +1106,7 @@ object_block <- function(path, card, place = NULL) {
   chk <- function(k) kitDesign::kit_check(if (k$has) "ok" else "todo",
     if (k$has) k$title else paste0("\u7f3a\uff1a", k$title), why = k$what)
   shown <- switch(card$kind,
-    equation = htmltools::div(class = "th-obj-math", safe_markdown(card$body)),
+    equation = htmltools::div(class = "th-obj-math", kitDesign::kit_safe_markdown(card$body)),
     algorithm = htmltools::tags$pre(class = "th-obj-pre", card$body),
     # no whitespace between pre and code, or the first line is indented
     code = htmltools::tags$pre(class = "th-obj-pre", htmltools::HTML(paste0("<code>",
@@ -1117,7 +1115,7 @@ object_block <- function(path, card, place = NULL) {
       src <- strsplit(card$source, ",\\s*")[[1]][1]
       if (!is.na(src) && grepl("\\.csv$", src) && file.exists(file.path(path, src)))
         htmltools::div(class = "th-csv", csv_table(file.path(path, src)))
-      else if (nzchar(card$body)) safe_markdown(card$body)
+      else if (nzchar(card$body)) kitDesign::kit_safe_markdown(card$body)
     },
     NULL)
   htmltools::div(class = "th-obj",

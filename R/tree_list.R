@@ -21,7 +21,7 @@ tree_light <- function(state) {
     htmltools::tags$i(), leaf_state_label[[st]])
 }
 
-tree_list_ui <- function(p) {
+tree_list_ui <- function(p, oc = NULL) {
   top <- p$plan$top %||% NA
   claims <- p$plan$claims
   leaves <- p$leaves
@@ -30,7 +30,7 @@ tree_list_ui <- function(p) {
   leaf_items <- function(ls) {
     if (!nrow(ls)) return(NULL)
     htmltools::tags$ul(class = "th-leaves", lapply(seq_len(nrow(ls)), function(i)
-      htmltools::tags$li(tree_leaf(p, ls[i, , drop = FALSE]))))
+      htmltools::tags$li(tree_leaf(p, ls[i, , drop = FALSE], oc))))
   }
   all_states <- if (nrow(leaves)) leaves$state else character()
   htmltools::div(class = "th-treelist",
@@ -47,14 +47,15 @@ tree_list_ui <- function(p) {
           htmltools::span(class = "th-tl-tag", cl$id),
           htmltools::span(cl$text),
           if (!is.na(cl$confidence) && nzchar(cl$confidence))
-            htmltools::span(class = "th-tl-meta", paste0("confidence: ", cl$confidence))),
+            htmltools::span(class = "th-tl-meta", paste0("confidence: ", cl$confidence)),
+          outline_chip(oc, cl$id)),
         leaf_items(ls))
     }),
     # leaves whose claim is not in the tree still show
     leaf_items(leaves[!leaves$claim %in% claims$id, , drop = FALSE]))
 }
 
-tree_leaf <- function(p, lf) {
+tree_leaf <- function(p, lf, oc = NULL) {
   short <- sub("\\s*;.*$", "", lf$test)
   kill_if <- lf$kill_if %||% NA
   has_kill <- !is.na(kill_if) && nzchar(kill_if) && !grepl("^(none|\u7121)", kill_if, ignore.case = TRUE)
@@ -66,7 +67,8 @@ tree_leaf <- function(p, lf) {
       if (isTRUE(lf$kill)) htmltools::span(class = "th-tl-killtag", "KILL"),
       htmltools::span(class = "th-tl-test", short),
       if (!is.na(lf$object) && nzchar(lf$object))
-        htmltools::span(class = "th-tl-obj", paste0("\u2192 ", sub("[,\uff0c].*$", "", lf$object)))),
+        htmltools::span(class = "th-tl-obj", paste0("\u2192 ", sub("[,\uff0c].*$", "", lf$object))),
+      outline_chip(oc, lf$id)),
     htmltools::div(class = "th-tl-body",
       htmltools::p(htmltools::strong("\u6aa2\u5b9a\uff1a"), lf$test),
       htmltools::p(htmltools::strong("\u9580\u6abb\uff1a"),
@@ -161,6 +163,9 @@ tree_list_css <- "
 .th-tl-log { font-size:.8rem; color:#a3a8c3; margin: 4px 0; padding-left: 18px; }
 .th-tl-acts { display:flex; gap:8px; margin-top:6px; }
 .th-tree-svg { overflow-x:auto; padding: 10px; }
+.th-tl-head { flex: none; font-weight:400; font-size:.76rem; color:#50fa7b; margin-left:10px; padding:0 6px; border:1px solid rgba(80,250,123,.4); border-radius:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:22em; }
+.th-tl-nohead { color:#a3a8c3; border-color:rgba(163,168,195,.35); }
+.th-tl-under { color:#a3a8c3; border-style:dashed; }
 "
 
 #' Log lines that mention a leaf
