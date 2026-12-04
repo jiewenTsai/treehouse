@@ -57,25 +57,25 @@ Logic check: 1, 2 and 3 true => top true; 3 false => the short form cannot repla
 
 1 The six items measure one factor and keep their information where flagging happens.   confidence: high
   1a test: one-factor ordinal CFA (WLSMV) of the six items, fall data
-     kill if (optional): none, described                 source: -
+     kill if: CFI below .95 or any standardized loading below .40   source: convention named as such
      checks: converged; no negative residual variance; thresholds ordered
      object: Table 2 (loadings and fit)
   1b test: test information of short and long form at the bottom-quarter cut (theta = -0.67), graded response model, fall data
-     kill if (optional): none, described                 source: -
+     kill if: none (describe only)                 source: -
      checks: GRM converged; item 18-rest correlations above .30
      object: Figure 2 (information curves, both forms)
 2 Alpha understates the short form's reliability; ordinal omega is the better report.   confidence: medium ("I think omega is higher, not sure by how much")
   2a test: omega_ord minus alpha, 2000 bootstrap draws, fall data
-     kill if (optional): 95% interval of omega_ord minus alpha lies below 0; inconclusive if it contains 0      source: direction only (author's hedge, card 21)
+     kill if: direction: 95% interval of omega_ord minus alpha lies below 0; inconclusive if it contains 0      source: direction only (author's hedge, card 21)
      checks: alpha replicates the parent's .82 within .02; polychoric matrix positive definite; one-factor model converges
      object: Table 3 (alpha, omega_ord, difference, intervals)
 3 The short form ranks children as the long form does, closely enough that teachers flag the same children.   confidence: low
   3a test: Spearman rho, standalone short-form total vs the 18 non-overlapping long-form items, December subsample
-     kill if (optional): lower 95% bound of rho below .85        source: precision target from fall data: rho .85 moves about 2 of 25 children across the bottom-quarter cut
+     kill if: lower 95% bound of rho below .85        source: precision target from fall data: rho .85 moves about 2 of 25 children across the bottom-quarter cut
      checks: both forms the same week; at most 5% of either form missing; short form given first
      object: Figure 3 (scatter of ranks, cut lines)              KILL LEAF
   3b test: percent of children flagged differently (bottom 10%, 25%, 33% on each form), December subsample
-     kill if (optional): upper 95% bound above 8% at the 25% cut   source: smallest change a reader would act on (teachers re-check about 2 of 25 children anyway)
+     kill if: upper 95% bound above 8% at the 25% cut   source: smallest change a reader would act on (teachers re-check about 2 of 25 children anyway)
      checks: as 3a
      object: Table 4 (flag agreement by cut)
 
@@ -87,9 +87,9 @@ Order: 3a (kill leaf), then 3b, 2a, 1b, 1a
 Design: fall administration, 24-item form, n = 412 grade-4 children, schools A and B (parent's Table 1 design, grade 4 only) / December subsample n = 150 (six classes), standalone short form then 24-item form, same week / methods: alpha (parent's baseline), omega_ord (WLSMV), part-whole r (parent's check, reported beside), rho and flag agreement / outcomes as in Quantities / bootstrap 2000 draws / missing forms counted, not dropped
 
 ### 4. Ghost deck
-| Leaf | Caption, numbers blank | Threshold (optional) | If it fails, the paper becomes | If inconclusive, the paper claims |
+| Leaf | Caption, numbers blank | Kill if | If it fails, the paper becomes | If inconclusive, the paper claims |
 |------|------------------------|----------------|--------------------------------|-----------------------------------|
-| 1a | Table 2. One-factor ordinal CFA: loadings __ to __, CFI __, RMSEA __ | none | a two-factor short form; scoring note | - (described) |
+| 1a | Table 2. One-factor ordinal CFA: loadings __ to __, CFI __, RMSEA __ | CFI < .95 or a loading < .40 | a two-factor short form; scoring note | one total score with a caution |
 | 1b | Figure 2. Information at theta -0.67: short __, long __ | none | a narrower top: averages, not flagging | - (described) |
 | 2a | Table 3. alpha __ [__, __], omega_ord __ [__, __], difference __ | interval below 0 | top drops "rather than alpha"; agreement paper only | omega and alpha both reported, no preference |
 | 3a | Figure 3. rho __ [__, __] between standalone short form and 18-item score | lower bound < .85 | technical note: short form for class averages only (tree B) | rank agreement uncertain; claim only 3b's cut |

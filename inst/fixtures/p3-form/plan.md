@@ -57,25 +57,25 @@ Logic check: if Pearson PA errs (1), polychoric PA does better (2) and polychori
 
 1 Pearson PA keeps the wrong number of factors with skewed 4-point items at small n   confidence: high
   1a test: Pearson PA accuracy, cell A (n = 100)
-     kill if (optional): accuracy >= .90 in cell A         source: convention named as such (.90 accuracy)
+     kill if: accuracy >= .90 in cell A         source: convention named as such (.90 accuracy)
      checks: parent replicated in cell R within .05; all runs complete
      object: Table 2
   1b test: direction of Pearson PA errors (under vs over), cells A and B
-     kill if (optional): none (described)                  source: -
+     kill if: none (describe only)                 source: -
      checks: as 1a
      object: Table 2
 2 Polychoric PA keeps the right number more often than Pearson PA   confidence: low
   2a test: paired accuracy difference (polychoric - Pearson), cell A
-     kill if (optional): 95% interval of the difference at or below 0; inconclusive if it contains 0   source: smallest change a reader would act on (any gain; direction-only, card 21)
+     kill if: direction: 95% interval of the difference at or below 0; inconclusive if it contains 0   source: smallest change a reader would act on (any gain; direction-only, card 21)
      checks: parent replicated in cell R within .05; all runs complete; both methods >= .95 in an easy cell (B)
      object: Figure 2                                      KILL LEAF
   2b test: paired accuracy difference, cell B (n = 300)
-     kill if (optional): none (described)                  source: -
+     kill if: none (describe only)                 source: -
      checks: as 2a
      object: Figure 2
 3 Polychoric PA can be estimated at n = 100                confidence: medium
   3a test: share of data sets with polychoric warnings or empty categories, cell A
-     kill if (optional): share > .10                       source: convention named as such
+     kill if: share > .10                       source: convention named as such
      checks: warnings counted, not dropped
      object: Table 2
 
@@ -87,7 +87,7 @@ Order: 2a (kill) first; then 2b (low), 3a (medium), 1a, 1b (high)
 Design: two-factor model, 8 items, loadings .55, factor correlation .30 (parent's Table 1 levels) / cells R (n 500, 5 symmetric categories, replication), A (n 100, 4 skewed: cumulative .50, .80, .95), B (n 300, 4 skewed) / methods: Pearson PA (baseline, the parent's rule) and polychoric PA, same reference eigenvalues (95th percentile, 100 random normal data sets), same data sets / outcome: factors kept vs 2 (correct, under, over) / replications 50, 200, 50 / failed runs: counted, none dropped
 
 ### 4. Ghost deck
-| Leaf | Caption, numbers blank | Threshold (optional) | If it fails, the paper becomes | If inconclusive, the paper claims |
+| Leaf | Caption, numbers blank | Kill if | If it fails, the paper becomes | If inconclusive, the paper claims |
 |------|------------------------|----------------|--------------------------------|-----------------------------------|
 | 1a | Pearson PA kept 2 factors in __% of data sets at n = 100 | accuracy >= .90 kills | a note that the parent's rule extends to small n (no HARM) | Pearson PA accuracy is uncertain at n = 100; no rule |
 | 1b | Pearson PA errors were __% under, __% over | none | - (described) | - |

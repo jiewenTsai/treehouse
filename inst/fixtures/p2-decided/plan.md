@@ -58,33 +58,33 @@ Logic check: if the fixed set does not overstate (1), or purification does not r
 
 1 Keeping every anchor overstates the change in % proficient when some anchors drift.   confidence: high
   1a test: fixed anchor set vs truth, 20 anchors, drift share 0/10/20/30%
-     kill if (optional): bias in Δ%prof < 1 pp in every drifting cell (95% interval below 1)   source: 1 pp is the smallest change the state's annual report flags
+     kill if: bias in Δ%prof < 1 pp in every drifting cell (95% interval below 1)   source: 1 pp is the smallest change the state's annual report flags
      checks: bias within ±0.2 pp at 0% drift; all replications complete
      object: Table 2
   1b test: fixed anchor set vs truth with mixed-direction drift (half easier, half harder), 20% drift
-     kill if (optional): none (direction-only: sign of the bias)   source: -
+     kill if: direction: fixed-set bias in Δ%prof at or below 0 (95% interval at or below 0; inconclusive if it contains 0)   source: direction only, sign of the bias
      checks: as 1a
      object: Table 3
 2 Purification recovers the change in % proficient.   confidence: low
   2a test: purification vs truth, 20 anchors, n = 2000 per year, one-way drift, drift share 10/20/30%
-     kill if (optional): bias in Δ%prof > 1 pp in any cell (pass: 95% interval below 1; fail: above 1; inconclusive: crosses 1)   source: 1 pp, smallest change the state's annual report flags
+     kill if: bias in Δ%prof > 1 pp in any cell (pass: 95% interval below 1; fail: above 1; inconclusive: crosses 1)   source: 1 pp, smallest change the state's annual report flags
      checks: bias within ±0.2 pp at 0% drift for both methods; purification converges in 10 iterations; all replications complete
      object: Figure 1                                KILL LEAF
   2b test: share of clean anchors removed when no anchor drifts (20 anchors n = 2000; 10 anchors n = 1000)
-     kill if (optional): false-flag rate > 5% in either cell   source: convention, named as such
+     kill if: false-flag rate > 5% in either cell   source: convention, named as such
      checks: all replications complete
      object: Table 4
   2c test: purification vs truth with a short anchor set, 10 anchors, n = 1000 per year, 20% drift
-     kill if (optional): bias in Δ%prof > 1 pp (same reading as 2a)   source: as 2a
+     kill if: bias in Δ%prof > 1 pp (same reading as 2a)   source: as 2a
      checks: bias within ±0.2 pp at 0% drift; all replications complete
      object: Table 5
   2d test: iterative purification vs one-pass screening, 20 anchors, n = 2000, drift 10/20%
-     kill if (optional): none (direction-only: purification bias no larger than one-pass)   source: -
+     kill if: direction: purification bias larger than one-pass in any cell (95% interval of the difference above 0)   source: author's hedge, direction only (card 21)
      checks: as 2a
      object: Table 6
 3 On FSA-7 data, purification changes the reported change in % proficient by an amount the state would act on.   confidence: medium
   3a test: OLD and NEW on the FSA-7 year-1/year-2 anchor estimates; difference in reported Δ%prof
-     kill if (optional): none (author: "probably about a point"; described, not graded)   source: -
+     kill if: difference in reported Δ%prof below 1 pp (95% interval below 1; inconclusive if it contains 1)   source: 1 pp, as 1a (the state's own flag)
      checks: parent's Table 3 linking constant replicated within 0.01 logits
      object: Table 7
   3b test: school-level proficiency classification flips, OLD vs NEW   DROPPED 2026-12-02 (author: out of scope; next fork)
@@ -102,7 +102,7 @@ Order: 2a (kill), then sub-claim 2 (low): 2b, 2c, 2d; then sub-claim 3 (medium):
 Design: factors: drift share 0/10/20/30% (parent: none), drift size |N(0.35, 0.2)| logits easier in year 2 (state technical manual), anchors 20 (parent) and 10, n 2000 (parent) and 1000 per year / methods: fixed anchor set (OLD, plain baseline), one-pass screening (what states fall back to), iterative purification (NEW), all mean-mean Rasch linking with the 0.3 logit flag rule from the manual / outcomes: bias in Δ%prof, false-flag rate / replications: 400 per cell / failed runs: purification not converged in 10 iterations, counted per cell
 
 ### 4. Ghost deck
-| Leaf | Caption, numbers blank | Threshold (optional) | If it fails, the paper becomes | If inconclusive, the paper claims |
+| Leaf | Caption, numbers blank | Kill if | If it fails, the paper becomes | If inconclusive, the paper claims |
 |------|------------------------|----------------|--------------------------------|-----------------------------------|
 | 1a | Table 2. The fixed set overstates Δ%prof by __ to __ pp at 10 to 30% drift | < 1 pp in every drifting cell kills | a note: purification is a cheap check with no harm shown (tree B) | the harm only above __% drift |
 | 1b | Table 3. With mixed drift, the fixed-set bias is __ pp | direction only | the top drops "overstates" for "distorts" | the harm only for one-way drift (tree C) |
@@ -110,7 +110,7 @@ Design: factors: drift share 0/10/20/30% (parent: none), drift size |N(0.35, 0.2
 | 2b | Table 4. Purification removes __% of clean anchors when none drift | > 5% | the rule gains a minimum anchor count | false flags reported as a cost, no claim |
 | 2c | Table 5. With 10 anchors, purification bias is __ pp at 20% drift | > 1 pp | the rule needs at least 20 anchors | the rule names 20 anchors as tested; 10 anchors as untested territory |
 | 2d | Table 6. Iteration cuts bias from __ (one pass) to __ pp | direction only | iteration adds nothing; the rule says screen once | the rule names screening, not iteration |
-| 3a | Table 7. On FSA-7, OLD reports __ pp and NEW __ pp change | none (described) | - (described) | - (described) |
+| 3a | Table 7. On FSA-7, OLD reports __ pp and NEW __ pp change | difference < 1 pp kills | the real-data harm is below the state's flag; the top keeps the simulation claim only | the real-data difference is reported as unclear |
 
 ### 5. The rule
 Rule: if a state links two years of a test through a common anchor set and expects drift in at most a fifth of the anchors, its psychometricians should purify the anchors iteratively before linking instead of keeping every anchor.

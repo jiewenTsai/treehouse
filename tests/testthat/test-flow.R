@@ -14,7 +14,7 @@ test_that("flow: a blank plan template is not a plan yet", {
              "### 3. Hypothesis tree", "TOP (question -> Day One Answer):", "Logic check:", "",
              "1 [sub-claim]                                  confidence:",
              "  1a test:",
-             "     kill if (optional):                       source:",
+             "     kill if:                                 source:",
              "     checks:",
              "     object:                                   KILL LEAF")
   writeLines(blank, file.path(p, "plan.md"))
