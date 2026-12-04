@@ -8,7 +8,7 @@ chat_ui <- function() {
     htmltools::tags$script(htmltools::HTML(chat_js)),
     htmltools::tags$button(type = "button", id = "chat_fab", class = "th-chat-fab",
       onclick = "thChatToggle(true)", `aria-controls` = "th-chat-panel",
-      "\U0001F4AC \u548c Claude \u5c0d\u8a71", shiny::uiOutput("chat_fab_state", inline = TRUE)),
+      "\U0001f4ac \u548c Claude \u5c0d\u8a71", shiny::uiOutput("chat_fab_state", inline = TRUE)),
     htmltools::div(id = "th-chat-panel", class = "th-chat-panel", role = "complementary",
       `aria-label` = "\u548c Claude \u5c0d\u8a71",
       htmltools::div(class = "th-chat-top",
@@ -36,7 +36,7 @@ chat_ui <- function() {
           kitDesign::kit_button("chat_stop", "\u505c\u6b62"),
           kitDesign::kit_button("chat_new", "\u958b\u65b0\u5c0d\u8a71"),
           kitDesign::kit_button("chat_terminal", "\u5728\u7d42\u7aef\u6a5f\u63a5\u8457\u505a"),
-          kitDesign::kit_button("chat_remote_start", "\U0001F4F1 \u958b\u5230\u624b\u6a5f"),
+          kitDesign::kit_button("chat_remote_start", "\U0001f310 \u958b\u653e\u9060\u7aef\u64cd\u4f5c"),
           shiny::uiOutput("chat_cost", inline = TRUE)))))
 }
 
@@ -379,7 +379,7 @@ chat_server <- function(input, output, session, cur) {
            else "\u5df2\u958b\u7d42\u7aef\u6a5f\uff0c\u63a5\u8457\u9019\u6bb5\u5c0d\u8a71\u3002\u5728\u7d42\u7aef\u6a5f\u8aaa\u7684\u8a71\u4e0d\u6703\u51fa\u73fe\u5728\u5074\u6b04\uff0c\u4f46\u6539\u5230\u7684\u6a94\u6848\u9019\u88e1\u770b\u5f97\u5230\u3002")
   })
 
-  # Remote Control: the chat moves to the phone and this panel locks
+  # Remote Control: the chat opens remotely and this panel locks
   remote_bump <- shiny::reactiveVal(0)
   output$chat_remote <- shiny::renderUI({
     remote_bump(); shiny::invalidateLater(5000)
@@ -393,20 +393,20 @@ chat_server <- function(input, output, session, cur) {
     if (!chat_ok) return(notify("\u5c0d\u8a71\u53ea\u80fd\u5f9e\u672c\u6a5f\u958b\u3002", "error"))
     p <- cur()
     if (identical(p$state, "missing")) return(notify(project_state_text(p), "warning"))
-    shiny::showNotification("\u6b63\u5728\u958b\u5230\u624b\u6a5f\u2026", id = "th-remote-wait", duration = NULL)
+    shiny::showNotification("\u6b63\u5728\u958b\u653e\u9060\u7aef\u64cd\u4f5c\u2026", id = "th-remote-wait", duration = NULL)
     on.exit(shiny::removeNotification("th-remote-wait"))
     r <- tryCatch(remote_start(p$path, paste0("th-", p$name %||% basename(p$path)), cfg()),
                   error = function(e) structure(conditionMessage(e), class = "th_err"))
     if (inherits(r, "th_err")) return(notify(unclass(r), "error"))
     remote_bump(remote_bump() + 1)
-    notify(paste0("\u5df2\u958b\u5230\u624b\u6a5f\uff1a\u5728 Claude app \u627e\u300c", r$name, "\u300d\u3002"))
+    notify(paste0("\u5df2\u958b\u653e\u9060\u7aef\u64cd\u4f5c\uff1a\u5728\u5176\u4ed6\u96fb\u8166\u6216\u624b\u6a5f\u7684 Claude \u627e\u300c", r$name, "\u300d\u3002"))
   })
   shiny::observeEvent(input$remote_stop, {
     if (!chat_ok) return(notify("\u5c0d\u8a71\u53ea\u80fd\u5f9e\u672c\u6a5f\u958b\u3002", "error"))
     p <- cur()
     remote_stop(p$path, cfg())
     remote_bump(remote_bump() + 1); bump(bump() + 1)
-    notify("\u6536\u56de\u4f86\u4e86\u3002\u4e0b\u4e00\u53e5\u6703\u63a5\u8457\u624b\u6a5f\u4e0a\u8b1b\u7684\u5167\u5bb9\u3002")
+    notify("\u6536\u56de\u4f86\u4e86\u3002\u4e0b\u4e00\u53e5\u6703\u63a5\u8457\u9060\u7aef\u8b1b\u7684\u5167\u5bb9\u3002")
   })
 
   # the panel is hidden until opened; its parts must still render

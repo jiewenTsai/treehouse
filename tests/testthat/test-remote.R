@@ -1,4 +1,4 @@
-test_that("the phone session uses the chat's settings and locks the chat here", {
+test_that("the remote session uses the chat's settings and locks the chat here", {
   a <- chat_args(chat_defaults, "sid-1", remote = "th-demo")
   expect_equal(a[1:5], c("--bg", "--remote-control", "th-demo", "--name", "th-demo"))
   expect_false("-p" %in% a)
@@ -19,7 +19,7 @@ test_that("the phone session uses the chat's settings and locks the chat here", 
   r <- remote_start(p, "th-my project")
   expect_equal(r$id, "8410f043"); expect_equal(r$name, "th-my-project")
   expect_true(remote_active(dir))
-  expect_error(chat_send(p, "hi"), "手機")
+  expect_error(chat_send(p, "hi"), "\u9060\u7aef")
   expect_equal(remote_url(dir), "https://claude.ai/code/session_01AbC")
   expect_match(as.character(remote_ui(remote_get(dir), "u")), "remote_stop", fixed = TRUE)
   remote_stop(p)
@@ -30,5 +30,5 @@ test_that("the phone session uses the chat's settings and locks the chat here", 
   # a folder Claude Code does not trust yet gets a way out, not a bare error
   local_mocked_bindings(claude_cli = function(args, ...) "Error: Workspace not trusted",
                         chat_plugin_dirs = function(cfg) character())
-  expect_error(remote_start(p, "x"), "信任")
+  expect_error(remote_start(p, "x"), "\u4fe1\u4efb")
 })

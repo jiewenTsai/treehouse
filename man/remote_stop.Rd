@@ -2,7 +2,7 @@
 % Please edit documentation in R/remote.R
 \name{remote_stop}
 \alias{remote_stop}
-\title{Take a project's chat back from the phone}
+\title{Take a project's chat back from Remote Control}
 \usage{
 remote_stop(path, cfg = chat_config())
 }

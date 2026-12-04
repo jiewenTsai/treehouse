@@ -288,12 +288,13 @@ the end of the turn: 通過, 沒過, 完成 or 等你決定, one line on what ca
 the question for you, one button per option, and its suggestion. Pressing an
 option sends it as your answer. Auto-run stops on a card that waits for you.
 
-**📱 開到手機** moves the project's chat to Remote Control: treehouse starts
+**🌐 開放遠端操作** opens the project's chat to Remote Control: treehouse starts
 the same conversation, with the same tools and the mentor plugin, as a
-background Claude Code session named `th-<project>`, so you can carry on in
-the Claude app or at claude.ai/code. The chat here locks until you press
+background Claude Code session named `th-<project>`, so you can carry on from
+another computer (the Code tab of the Claude desktop app), the Claude phone
+app, or claude.ai/code in any browser. The chat here locks until you press
 **收回到 treehouse**, which stops that session and carries on here from what
-was said on the phone. The computer and treehouse must stay on. A folder
+was said remotely. The computer and treehouse must stay on. A folder
 Claude Code has not trusted yet cannot start in the background: open it once
 with **在終端機接著做** and accept the trust prompt.
 

@@ -2,7 +2,7 @@
 % Please edit documentation in R/remote.R
 \name{remote_start}
 \alias{remote_start}
-\title{Move a project's chat to the phone}
+\title{Open a project's chat to Remote Control}
 \usage{
 remote_start(path, name, cfg = chat_config())
 }
