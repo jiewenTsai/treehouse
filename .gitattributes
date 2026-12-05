@@ -1,0 +1,3 @@
+# fixtures carry md5 sums of their files: keep their bytes on every
+# platform (git on Windows would turn LF into CRLF)
+inst/fixtures/** -text

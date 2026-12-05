@@ -88,9 +88,13 @@ job_start <- function(path, cmd, turn = "") {
   write_json_file(list(id = id, cmd = cmd, turn = turn, status = "running",
                        started = format(Sys.time(), "%Y-%m-%d %H:%M:%S"),
                        pid = pid, created = job_created(pid), notified = FALSE), f$meta)
-  th_state$jobs[[file.path(dir, id)]] <- px
+  th_state$jobs[[job_key(dir, id)]] <- px
   id
 }
+
+# the key of a running job's process: the same folder can be written with
+# \ or / (on Windows Sys.glob() and chat_dir() differ), so normalise it
+job_key <- function(dir, id) file.path(norm_path(dir), id)
 
 # when a process started, to tell it from a later one with the same pid
 job_created <- function(pid) {
@@ -99,7 +103,7 @@ job_created <- function(pid) {
 }
 
 job_alive <- function(dir, j) {
-  px <- th_state$jobs[[file.path(dir, j$id)]]
+  px <- th_state$jobs[[job_key(dir, j$id)]]
   if (!is.null(px)) return(isTRUE(tryCatch(px$is_alive(), error = function(e) FALSE)))
   # started before treehouse last restarted: look the pid up
   if (is.null(j$pid) || !requireNamespace("ps", quietly = TRUE)) return(FALSE)
@@ -116,13 +120,13 @@ job_stop <- function(path, id) {
   f <- job_files(dir, id)
   j <- read_json_file(f$meta)
   if (!identical(j$status, "running")) return(invisible(FALSE))
-  px <- th_state$jobs[[file.path(dir, id)]]
+  px <- th_state$jobs[[job_key(dir, id)]]
   if (!is.null(px)) tryCatch(px$kill_tree(), error = function(e) tryCatch(px$kill(), error = function(e) NULL))
   else if (job_alive(dir, j)) tryCatch(ps::ps_kill(ps::ps_handle(as.integer(j$pid))), error = function(e) NULL)
   j$status <- "stopped"; j$ended <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
   j$notified <- TRUE   # the user stopped it; Claude hears it from them
   write_json_file(j, f$meta)
-  th_state$jobs[[file.path(dir, id)]] <- NULL
+  th_state$jobs[[job_key(dir, id)]] <- NULL
   invisible(TRUE)
 }
 
@@ -164,12 +168,12 @@ jobs_check <- function() {
     dir <- dirname(dirname(mf))
     if (identical(j$status, "running")) {
       if (job_alive(dir, j)) next
-      px <- th_state$jobs[[file.path(dir, j$id)]]
+      px <- th_state$jobs[[job_key(dir, j$id)]]
       ex <- if (!is.null(px)) tryCatch(px$get_exit_status(), error = function(e) NULL)
       j$exit <- ex
       j$status <- if (is.null(ex)) "ended" else if (identical(as.integer(ex), 0L)) "done" else "failed"
       j$ended <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
-      th_state$jobs[[file.path(dir, j$id)]] <- NULL
+      th_state$jobs[[job_key(dir, j$id)]] <- NULL
       write_json_file(j, mf)
     }
     pf <- file.path(dir, "path.txt")

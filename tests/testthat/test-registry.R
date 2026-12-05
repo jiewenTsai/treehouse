@@ -17,7 +17,7 @@ test_that("a folder binds to exactly one project", {
 
   d3 <- tempfile(); dir.create(d3)
   relocate_project("one", d3)
-  expect_equal(list_projects()$path[1], normalizePath(d3))
+  expect_equal(list_projects()$path[1], norm_path(d3))
   expect_error(relocate_project("one", d2), "already a project")
 
   remove_project("one")
