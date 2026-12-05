@@ -43,5 +43,6 @@ test_that("the chat is a side panel, not a tab", {
   h <- as.character(chat_ui())
   expect_match(h, "id=\"chat_panel\"", fixed = TRUE)
   expect_match(h, "id=\"chat_text\"", fixed = TRUE)
-  expect_match(h, "thChatToggle(true)", fixed = TRUE)
+  # other pages open it through this function
+  expect_match(h, "window.thChatToggle = function(open)", fixed = TRUE)
 })

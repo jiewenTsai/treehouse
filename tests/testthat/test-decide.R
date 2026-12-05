@@ -12,8 +12,9 @@ test_that("the summary block is read, hidden from the text and drawn as a card",
   expect_match(strip_summary(txt), "Ran Gate 4.")
   h <- as.character(summary_ui(s, latest = TRUE))
   expect_match(h, "kit-chat-summary-fail", fixed = TRUE)
-  expect_match(h, 'data-reply="2. Point to Table 2"', fixed = TRUE)
-  expect_false(grepl("data-reply", as.character(summary_ui(s, latest = FALSE))))
+  expect_match(h, 'data-text="2. Point to Table 2"', fixed = TRUE)
+  # an older summary shows no buttons to answer it
+  expect_false(grepl("data-kit-chat-fill", as.character(summary_ui(s, latest = FALSE))))
 
   # options alone mean the author has to choose; a plain pass does not
   expect_equal(turn_summary("```treehouse\noption: A\noption: B\n```")$status, "wait")

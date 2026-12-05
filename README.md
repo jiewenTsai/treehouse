@@ -15,11 +15,14 @@ figures (each traced to its data and script), shows the draft itself in
 each language, and takes back the Word file you edited.
 
 The interface is built with [kitDesign](https://github.com/jiewenTsai/kitDesign)
-(0.10.1 or later: its components, typeface and layout), with treehouse's own
+(0.11.0 or later: its components, typeface and layout), with treehouse's own
 logo and colour through `kit_brand()`. The chat side panel, its turns and
 summary card, the file diffs, the usage meters, the notices with a fix
 button, the polling timers and the file caches are kitDesign's; treehouse
-keeps only the dark colours for them.
+keeps only the dark colours for them. The tree drawing, the report tables and
+the raw plan.md and tests.md are computed only when their detail is opened,
+and the checks on a project's files run once per change of those files, for
+all browser tabs together.
 
 ## Install
 

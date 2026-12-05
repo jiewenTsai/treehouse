@@ -1,6 +1,6 @@
 Package: treehouse
 Title: Local Dashboard for Mentor Paper Projects
-Version: 0.25.0
+Version: 0.26.0
 Authors@R: person("treehouse", "authors", role = c("aut", "cre"),
     email = "maintainer@example.com")
 Description: A local Shiny app that reads the project files kept by the
@@ -20,7 +20,7 @@ Encoding: UTF-8
 Depends: R (>= 4.2)
 Imports:
     shiny,
-    kitDesign (>= 0.10.1),
+    kitDesign (>= 0.11.0),
     DT,
     diffobj,
     utils,
@@ -33,7 +33,8 @@ Imports:
     jsonlite,
     commonmark,
     mathjaxr,
-    zip
+    zip,
+    rlang
 Remotes:
     jiewenTsai/kitDesign
 Suggests:

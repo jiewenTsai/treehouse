@@ -39,6 +39,19 @@ th_state$cache <- list()       # path -> list(sig, day, project)
 th_state$last_sig <- ""
 th_state$last_check <- Sys.time() - 3600
 th_state$visible <- new.env(parent = emptyenv())   # session token -> in front
+# checks derived from a project's files, kept by (step, path, files
+# signature): computed once for all browser tabs, and not again when only
+# another project or the busy flag changed
+th_state$memo <- kitDesign::kit_memo(max_mb = 64)
+
+# compute(), or the value kept for this project's files; `extra` adds what
+# else the value depends on (the manuscript version, for example)
+project_memo <- function(p, step, compute, extra = NULL) {
+  sig <- p$sig %||% ""
+  if (!nzchar(sig)) return(compute())
+  # the signature lists every file, longer than a key may be: keep its hash
+  th_state$memo$get(c(step, p$path, rlang::hash(sig), extra), compute)
+}
 
 # a project is "being written" while one of its files changed in the last
 # quiet_secs seconds: Claude is in the middle of a turn
@@ -87,6 +100,7 @@ load_all_projects <- function() {
       q
     }
     p$name <- reg$name[i]
+    p$sig <- sig
     p$busy <- project_busy(path)
     p
   })
@@ -185,9 +199,9 @@ app_ui <- function(request) {
         shiny::uiOutput("outline_note_p1"),
         shiny::uiOutput("legend"),
         shiny::uiOutput("tree_list"),
-        kitDesign::kit_details_row(kitDesign::kit_detail(
-          "\u6a39\u72c0\u5716\uff08\u7e3d\u89bd\uff09",
-          htmltools::div(class = "th-tree th-tree-svg", shiny::uiOutput("tree_svg")))),
+        # drawn only when opened
+        kitDesign::kit_details_row(kitDesign::kit_lazy_detail(
+          "\u6a39\u72c0\u5716\uff08\u7e3d\u89bd\uff09", "tree_svg")),
         htmltools::h4(id = "th-report", "\u5831\u544a\u8207\u5716"),
         shiny::uiOutput("report")),
       shiny::tabPanel(project_tabs[["p2"]], value = "p2",
@@ -219,8 +233,8 @@ app_ui <- function(request) {
         htmltools::p(class = "kit-hint", "\u65b0\u7684\u5728\u4e0a\u9762\u3002\u53ef\u4ee5\u641c\u5c0b\u3002"),
         DT::DTOutput("log_table"),
         kitDesign::kit_details_row(
-          kitDesign::kit_detail("plan.md \u539f\u6587", shiny::uiOutput("plan_raw")),
-          kitDesign::kit_detail("tests.md \u539f\u6587", shiny::uiOutput("tests_raw"))))
+          kitDesign::kit_lazy_detail("plan.md \u539f\u6587", "plan_raw"),
+          kitDesign::kit_lazy_detail("tests.md \u539f\u6587", "tests_raw")))
     ),
     # Claude stays at the side of every page
     chat_ui()
@@ -698,7 +712,7 @@ app_server <- function(poll_ms) {
     # the draft's headings against the tree: read when files change
     outline_now <- shiny::reactive({
       p <- ok_cur()
-      tryCatch(outline_check(p), error = function(e) NULL)
+      project_memo(p, "outline", function() tryCatch(outline_check(p), error = function(e) NULL))
     })
     outline_out <- function() shiny::renderUI({
       p <- ok_cur()
@@ -707,13 +721,14 @@ app_server <- function(poll_ms) {
     output$outline_note_p1 <- outline_out()
     output$outline_note_p2 <- outline_out()
     output$tree_list <- shiny::renderUI(tree_list_ui(ok_cur(), outline_now()))
-    output$tree_svg <- shiny::renderUI(tree_svg(ok_cur()))
+    output$tree_svg <- shiny::renderUI(
+      htmltools::div(class = "th-tree th-tree-svg", tree_svg(ok_cur())))
 
     # files kept where treehouse does not look; checked when the project's
     # files change, not on every poll
     layout_now <- shiny::reactive({
       p <- ok_cur()
-      tryCatch(layout_check(p$path), error = function(e) NULL)
+      project_memo(p, "layout", function() tryCatch(layout_check(p$path), error = function(e) NULL))
     })
     layout_out <- function() shiny::renderUI({
       p <- ok_cur()
@@ -729,29 +744,53 @@ app_server <- function(poll_ms) {
       log_dt(lg, search = TRUE, page_length = 25L)
     })
 
+    # what the report page reads from the files, once per change of them
+    report_data <- shiny::reactive({
+      p <- ok_cur()
+      project_memo(p, "report", function() {
+        root <- report_root(p$path)
+        mdf <- file.path(root, c("derived.md", "CHECKS.md"))
+        list(files = list.files(file.path(p$path, "report"), recursive = TRUE),
+             ptab = paper_tables(p$path), rtab = report_tables(p$path),
+             rel = sub(paste0("^", normalizePath(file.path(p$path, "report"), mustWork = FALSE), "/?"), "",
+                       normalizePath(root, mustWork = FALSE)),
+             mdf = mdf[file.exists(mdf)], cards = object_cards(p$path),
+             labels = paper_labels(p$path), eqs = paper_equations(p$path),
+             blocks = paper_code_blocks(p$path), place = read_placement(p$path))
+      })
+    })
+    # a report table is read and sent only when its detail is opened
+    # (outputs are added as the report page needs them, from its renderUI,
+    # so nothing is computed while the page is not shown)
+    report_csv_id <- function(i) paste0("th_rtab_", i)
+    report_csv_n <- 0L
+    report_csv_outputs <- function(n) {
+      if (n <= report_csv_n) return(invisible())
+      lapply(seq.int(report_csv_n + 1L, n), function(i) {
+        output[[report_csv_id(i)]] <- shiny::renderUI({
+          p <- ok_cur(); rtab <- report_data()$rtab
+          shiny::req(i <= length(rtab))
+          htmltools::div(class = "th-csv", csv_table(file.path(p$path, "report", rtab[i])))
+        })
+      })
+      report_csv_n <<- n
+    }
+
     output$report <- shiny::renderUI({
       p <- ok_cur()
       fig <- p$figures %||% trace_figures(p$path)
-      files <- list.files(file.path(p$path, "report"), recursive = TRUE)
-      ptab <- paper_tables(p$path)
-      rtab <- report_tables(p$path)
-      root <- report_root(p$path)
-      rel <- sub(paste0("^", normalizePath(file.path(p$path, "report"), mustWork = FALSE), "/?"), "",
-                 normalizePath(root, mustWork = FALSE))
-      mdf <- file.path(root, c("derived.md", "CHECKS.md"))
-      mdf <- mdf[file.exists(mdf)]
-      cards <- object_cards(p$path)
-      labels <- paper_labels(p$path)
-      eqs <- paper_equations(p$path)
-      blocks <- paper_code_blocks(p$path)
+      rd <- report_data()
+      files <- rd$files; ptab <- rd$ptab; rtab <- rd$rtab; rel <- rd$rel; mdf <- rd$mdf
+      cards <- rd$cards; labels <- rd$labels; eqs <- rd$eqs; blocks <- rd$blocks
       card_labels <- vapply(cards, function(c) c$label, "")
+      report_csv_outputs(length(rtab))
       # a draft table with a card is shown once, by its card
       ptab <- Filter(function(t) !(nzchar(t$label) && t$label %in% card_labels), ptab)
       kind_cards <- function(k) Filter(function(c) c$kind == k, cards)
       fig_cards <- kind_cards("figure")
       fig_card <- function(stem) Filter(function(c) c$label == stem, fig_cards)[1][[1]]
       # where the author wants each object, and where the draft has it now
-      place <- read_placement(p$path)
+      place <- rd$place
       fig_keys <- vapply(fig$stem, function(st) figure_key(labels, st), "")
       now <- paper_placement(p$path, c(fig_keys, vapply(ptab, function(t) t$label, ""),
         card_labels, eqs$label, blocks$label))
@@ -808,8 +847,8 @@ app_server <- function(poll_ms) {
             paste0("report/", if (nzchar(rel)) paste0(rel, "/"), basename(mdf[i])),
             htmltools::div(class = "th-md", kitDesign::kit_safe_markdown(paste(read_lines_utf8(mdf[i]), collapse = "\n"))),
             open = i == 1)),
-          lapply(rtab, function(f) kitDesign::kit_detail(paste0("report/", f),
-            htmltools::div(class = "th-csv", csv_table(file.path(p$path, "report", f))))),
+          lapply(seq_along(rtab), function(i)
+            kitDesign::kit_lazy_detail(paste0("report/", rtab[i]), report_csv_id(i))),
           kitDesign::kit_detail(sprintf("report/ \u88e1\u7684\u6a94\u6848\uff08%d \u500b\uff09", length(files)),
             if (!length(files)) htmltools::p("\u7a7a\u7684\u3002") else
               htmltools::tags$ul(lapply(files, htmltools::tags$li))))
@@ -834,7 +873,7 @@ app_server <- function(poll_ms) {
       paths <- file.path(d, paste0(names(reps), "-report.md"))
       v <- manuscript_versions(p$path)
       main <- if (!is.null(input$paper_main) && input$paper_main %in% v$file) input$paper_main else "main.qmd"
-      md <- manuscript_markdown(p$path, main)
+      md <- project_memo(p, "manuscript", function() manuscript_markdown(p$path, main), extra = main)
       htmltools::tagList(
         kitDesign::kit_details_row(lapply(which(file.exists(paths)), function(i)
           kitDesign::kit_detail(paste0(reps[[i]], "\uff08", basename(paths[i]), "\uff09"),
@@ -845,7 +884,8 @@ app_server <- function(poll_ms) {
             open = names(reps)[i] == "gates" &&
               any(vapply(p$plan$gates$state, gate_kind, "") == "fail")))),
         htmltools::h5("\u7a3f\u5b50\u5167\u6587"),
-        bare_math_ui(tryCatch(paper_bare_math(p$path), error = function(e) NULL), busy = isTRUE(p$busy)),
+        bare_math_ui(project_memo(p, "bare_math", function()
+          tryCatch(paper_bare_math(p$path), error = function(e) NULL)), busy = isTRUE(p$busy)),
         if (is.na(md))
           htmltools::p(class = "kit-hint", "\u9084\u6c92\u6709 paper/main.qmd\uff1a\u7b2c 2 \u671f\u5beb\u6bb5\u843d\u6642\u624d\u6703\u6709\u3002")
         else htmltools::div(class = "th-manuscript", kitDesign::kit_safe_markdown(bare_to_tex(md))),
