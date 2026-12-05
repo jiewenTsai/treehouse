@@ -4,3 +4,4 @@
 ^install\.R$
 ^unix$
 ^windows$
+^\.github$
