@@ -3,14 +3,14 @@
 outline_fixture <- function(report) {
   d <- file.path(tempfile("oc"), "p")
   dir.create(d, recursive = TRUE)
-  file.copy(list.files(test_path("../../inst/fixtures/p3-form"), full.names = TRUE),
+  file.copy(list.files(system.file("fixtures", "p3-form", package = "treehouse"), full.names = TRUE),
             d, recursive = TRUE)
   writeLines(report, file.path(d, "paper", "report.qmd"))
   d
 }
 
 test_that("the fixture's headings follow its tree", {
-  p <- read_project(test_path("../../inst/fixtures/p3-form"))
+  p <- read_project(system.file("fixtures", "p3-form", package = "treehouse"))
   oc <- outline_check(p)
   expect_equal(nrow(oc$issues), 0)
   expect_equal(oc$headings$label[oc$node[["2a"]]], "With 100 cases")

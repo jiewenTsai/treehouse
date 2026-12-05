@@ -45,7 +45,7 @@ set_placement <- function(path, key, place) {
 
 #' Where each object sits in the draft now
 #'
-#' An object is where it is defined (`{#label}`, `label: label`, or an
+#' An object is where it is defined (an id `#label` in braces, `label: label`, or an
 #' image whose file stem is the key). A file named appendix, or text under
 #' an Appendix (or its Chinese word) heading, counts as the appendix. An
 #' object defined in a file of figures and tables (apaquarto keeps floats

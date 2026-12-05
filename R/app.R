@@ -113,7 +113,12 @@ project_tabs <- c(start = "\u958b\u59cb", p1 = "\u7b2c 1 \u671f \u63a2\u7d22",
                   notes = "\u610f\u898b", log = "\u7d00\u9304\u8207\u539f\u59cb\u6a94")
 # LaTeX is drawn by the MathJax that the mathjaxr package ships, so
 # nothing is fetched from the internet. Without it the TeX shows as written.
+# diffobj and commonmark: kitDesign's line diff and chat markdown need them,
+# but kitDesign only suggests them, so treehouse imports them to have them
+# installed.
 #' @importFrom mathjaxr preview_rd
+#' @importFrom diffobj ses_dat
+#' @importFrom commonmark markdown_html
 #' @noRd
 math_head <- function() {
   dir <- system.file("doc", "mathjax", package = "mathjaxr")
